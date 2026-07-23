@@ -248,6 +248,43 @@ async function runTests() {
       }
       console.log('   -> Roundtrip TIJ 8520 2 đầu in Different thành công (khớp Version 23, XRes, SubImages, Font Pitch Resolution & ImageMapping)!');
     }
+
+    // 8. Kiểm thử phân biệt In Tĩnh (Intermittent) và In Động (Continuous)
+    const contFilePath = path.resolve(samplePath, '../6330_Continuous.ciff');
+    const intFilePath = path.resolve(samplePath, '../6330_Intermittent.ciff');
+
+    if (fs.existsSync(contFilePath) && fs.existsSync(intFilePath)) {
+      console.log('\n8. Kiểm thử phân biệt In Tĩnh (Intermittent) và In Động (Continuous):');
+      const contXml = fs.readFileSync(contFilePath, 'utf16le');
+      const intXml = fs.readFileSync(intFilePath, 'utf16le');
+
+      const contDoc = CiffSerializer.deserialize(contXml);
+      const intDoc = CiffSerializer.deserialize(intXml);
+
+      console.log(`   Continuous Doc Mode: ${contDoc.targetPrinter.mode} (Kỳ vọng: Continuous)`);
+      console.log(`   Intermittent Doc Mode: ${intDoc.targetPrinter.mode} (Kỳ vọng: Intermittent)`);
+
+      if (contDoc.targetPrinter.mode !== 'Continuous') {
+        throw new Error('Không nhận diện đúng chế độ Continuous!');
+      }
+      if (intDoc.targetPrinter.mode !== 'Intermittent') {
+        throw new Error('Không nhận diện đúng chế độ Intermittent!');
+      }
+
+      // Kiểm thử serialize lại chế độ Intermittent
+      const reSerializedInt = CiffSerializer.serialize(intDoc);
+      if (!reSerializedInt.includes('DesignedFor="DataFlex 6330(53mm) - Intermittent"')) {
+        throw new Error('Serialize không bảo toàn DesignedFor Intermittent!');
+      }
+
+      // Kiểm thử serialize lại chế độ Continuous
+      const reSerializedCont = CiffSerializer.serialize(contDoc);
+      if (!reSerializedCont.includes('DesignedFor="DataFlex 6330(53mm) - Continuous"')) {
+        throw new Error('Serialize không bảo toàn DesignedFor Continuous!');
+      }
+
+      console.log('   -> Kiểm thử phân biệt In Tĩnh và In Động thành công 100%!');
+    }
   } else {
     console.log('   (Không tìm thấy sample_job.ciff tại đường dẫn tương đối)');
   }

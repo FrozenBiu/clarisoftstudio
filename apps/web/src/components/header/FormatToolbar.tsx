@@ -78,16 +78,27 @@ export const FormatToolbar: React.FC<FormatToolbarProps> = ({
 
       <div className="h-4 w-px bg-slate-300 mx-1" />
 
-      {/* Coder Model Display (Dạng chữ tĩnh theo yêu cầu) */}
+      {/* Coder Model Display */}
       <div className="flex items-center gap-1.5">
         <span className="text-slate-600 text-[12px] font-medium">Coder:</span>
         <div
           title={coderModelName}
-          className={`border border-slate-300 rounded px-2.5 py-0.5 text-[12px] font-semibold text-slate-800 max-w-[280px] truncate select-text shadow-sm ${
+          className={`border border-slate-300 rounded px-2 py-0.5 text-[12px] font-semibold text-slate-800 max-w-[320px] truncate select-text shadow-sm flex items-center gap-1.5 ${
             !doc ? 'bg-slate-100 text-slate-400' : 'bg-white'
           }`}
         >
-          {coderModelName}
+          <span className="truncate">{doc?.targetPrinter?.model || coderModelName}</span>
+          {doc?.targetPrinter?.mode && (
+            <span
+              className={`px-1.5 py-0.2 text-[10px] rounded font-bold flex-shrink-0 ${
+                doc.targetPrinter.mode === 'Continuous'
+                  ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                  : 'bg-purple-100 text-purple-700 border border-purple-200'
+              }`}
+            >
+              {doc.targetPrinter.mode === 'Continuous' ? 'In động' : 'In tĩnh'}
+            </span>
+          )}
         </div>
       </div>
 

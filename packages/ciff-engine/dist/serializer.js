@@ -162,9 +162,27 @@ export class CiffSerializer {
      * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CLARiSOFT CIFF
      */
     static serialize(doc) {
-        const designedFor = doc.header.designedFor || (doc.targetPrinter.model.includes('DataFlex')
-            ? `${doc.targetPrinter.model} - Continuous`
-            : doc.targetPrinter.model);
+        let designedFor = doc.header.designedFor;
+        const targetMode = doc.targetPrinter.mode;
+        if (!designedFor) {
+            if (doc.targetPrinter.model.includes('DataFlex')) {
+                designedFor = `${doc.targetPrinter.model} - ${targetMode || 'Continuous'}`;
+            }
+            else {
+                designedFor = doc.targetPrinter.model;
+            }
+        }
+        else if (doc.targetPrinter.model.includes('DataFlex') && targetMode) {
+            if (targetMode === 'Intermittent' && designedFor.includes('Continuous')) {
+                designedFor = designedFor.replace('Continuous', 'Intermittent');
+            }
+            else if (targetMode === 'Continuous' && designedFor.includes('Intermittent')) {
+                designedFor = designedFor.replace('Intermittent', 'Continuous');
+            }
+            else if (!designedFor.includes('Continuous') && !designedFor.includes('Intermittent')) {
+                designedFor = `${designedFor} - ${targetMode}`;
+            }
+        }
         const modelUpper = (doc.targetPrinter.model + ' ' + designedFor).toUpperCase();
         const isTij = modelUpper.includes('8510') || modelUpper.includes('8520') || modelUpper.includes('8610') || modelUpper.includes('TIJ');
         const isCij = modelUpper.includes('CIJ') || modelUpper.includes('VJ1') || modelUpper.includes('15') || modelUpper.includes('16') || modelUpper.includes('18');
@@ -638,7 +656,14 @@ export class CiffSerializer {
         // 2. Trích xuất thông số máy in
         const designedFor = header['@_DesignedFor'] || '';
         let printerModel = 'DataFlex 6330(53mm)';
+        let printMode = undefined;
         if (designedFor) {
+            if (designedFor.toLowerCase().includes('intermittent')) {
+                printMode = 'Intermittent';
+            }
+            else if (designedFor.toLowerCase().includes('continuous')) {
+                printMode = 'Continuous';
+            }
             if (designedFor.includes('6330(53mm)'))
                 printerModel = 'DataFlex 6330(53mm)';
             else if (designedFor.includes('6330(32mm)'))
@@ -1030,6 +1055,7 @@ export class CiffSerializer {
             },
             targetPrinter: {
                 model: printerModel,
+                mode: printMode,
                 dpi,
                 printheadWidthMm: CiffConverter.hundredthsToMm(maxWidthHMM > 0 ? maxWidthHMM : widthHMM),
                 printheadHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM > 0 ? maxHeightHMM : heightHMM),

@@ -154,6 +154,7 @@ export interface CiffDocument {
         formatName?: string;
         orientation?: 0 | 90 | 180 | 270;
         inverse?: boolean;
+        mode?: 'Continuous' | 'Intermittent';
     };
     jobMetadata: {
         jobCode: string;

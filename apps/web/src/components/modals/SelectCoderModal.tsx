@@ -14,6 +14,7 @@ interface SelectCoderModalProps {
   onClose: () => void;
   onConfirm: (selected: CoderProfile, width: number, height: number, formatName?: string) => void;
   currentCoder?: string;
+  currentMode?: 'Continuous' | 'Intermittent';
   currentWidth?: number;
   currentHeight?: number;
   currentFormat?: string;
@@ -35,20 +36,33 @@ const DATAFLEX_MODELS = [
   "DataFlex(107mm)",
 ];
 
+const findMatchingProfile = (coder?: string, mode?: 'Continuous' | 'Intermittent'): CoderProfile => {
+  if (!coder) return CODER_CATALOG[0];
+  if (mode) {
+    const matchWithMode = CODER_CATALOG.find((c) => c.model === coder && c.mode === mode);
+    if (matchWithMode) return matchWithMode;
+  }
+  const matchFull = CODER_CATALOG.find((c) => {
+    const full = c.mode ? `${c.model} - ${c.mode}` : c.model;
+    return full === coder || c.id === coder;
+  });
+  if (matchFull) return matchFull;
+  return CODER_CATALOG.find((c) => c.model === coder) || CODER_CATALOG[0];
+};
+
 export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
   isOpen,
   onClose,
   onConfirm,
   currentCoder,
+  currentMode,
   currentWidth = 53.33,
   currentHeight = 75.0,
   currentFormat,
   mode = 'new',
 }) => {
   const [selectedProfile, setSelectedProfile] = useState<CoderProfile>(() => {
-    return (
-      CODER_CATALOG.find((c) => c.model === currentCoder) || CODER_CATALOG[0]
-    );
+    return findMatchingProfile(currentCoder, currentMode);
   });
   const [width, setWidth] = useState<number>(currentWidth);
   const [height, setHeight] = useState<number>(currentHeight);
@@ -64,9 +78,12 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
   // Đồng bộ lại khi mở modal
   React.useEffect(() => {
     if (isOpen) {
-      const match = CODER_CATALOG.find((c) => c.model === currentCoder);
+      const match = findMatchingProfile(currentCoder, currentMode);
       if (match) {
         setSelectedProfile(match);
+        if (isDataFlexCoder(match.model)) {
+          setExpandedModels((prev) => ({ ...prev, [match.model]: true }));
+        }
       }
       setWidth(currentWidth);
       setHeight(currentHeight);
@@ -86,7 +103,7 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
         }
       }
     }
-  }, [isOpen, currentCoder, currentWidth, currentHeight, currentFormat]);
+  }, [isOpen, currentCoder, currentMode, currentWidth, currentHeight, currentFormat]);
 
   // Quản lý trạng thái đóng/mở nhánh cây của các dòng DataFlex
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>(
@@ -279,23 +296,37 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
                           {variants.map((v, idx) => {
                             const isSelected = selectedProfile.id === v.id;
                             const isLast = idx === variants.length - 1;
+                            const isCont = v.mode === "Continuous";
                             return (
                               <div
                                 key={v.id}
                                 onClick={() => handleSelectDataFlexVariant(v)}
-                                className={`flex items-center gap-2 py-0.5 px-1.5 cursor-pointer relative select-none rounded-xs ${
+                                className={`flex items-center justify-between py-1 px-1.5 cursor-pointer relative select-none rounded-xs my-0.5 ${
                                   isSelected
                                     ? "bg-[#3399ff] text-white font-medium shadow-2xs"
                                     : "hover:bg-blue-50 text-slate-800"
                                 }`}
                               >
-                                {/* Nét ngang nhánh cây */}
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {/* Nét ngang nhánh cây */}
+                                  <span
+                                    className={`text-[10px] font-mono ${isSelected ? "text-blue-100" : "text-slate-400"}`}
+                                  >
+                                    {isLast ? "└─" : "├─"}
+                                  </span>
+                                  <span className="truncate">{v.mode}</span>
+                                </div>
                                 <span
-                                  className={`text-[10px] font-mono ${isSelected ? "text-blue-100" : "text-slate-400"}`}
+                                  className={`text-[10px] px-1.5 py-0.2 rounded font-sans tracking-tight font-medium ${
+                                    isSelected
+                                      ? "bg-blue-800/60 text-white"
+                                      : isCont
+                                      ? "bg-blue-100 text-blue-700 border border-blue-200"
+                                      : "bg-purple-100 text-purple-700 border border-purple-200"
+                                  }`}
                                 >
-                                  {isLast ? "└─" : "├─"}
+                                  {isCont ? "In động" : "In tĩnh"}
                                 </span>
-                                <span>{v.mode}</span>
                               </div>
                             );
                           })}
@@ -334,6 +365,31 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
           {/* Right: Format, Orientation & Size Inputs */}
           <div className="w-[280px] h-full flex-shrink-0 flex flex-col justify-between">
             <div className="space-y-2.5">
+              {/* Selected Coder & Mode Summary */}
+              <div className="p-2 bg-slate-50 border border-slate-300 rounded text-[11px] space-y-1 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">Model:</span>
+                  <span className="font-semibold text-slate-800 truncate ml-2" title={selectedProfile.model}>
+                    {selectedProfile.model}
+                  </span>
+                </div>
+                {selectedProfile.mode && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-medium">Chế độ in:</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      selectedProfile.mode === 'Continuous'
+                        ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                        : 'bg-purple-100 text-purple-800 border border-purple-200'
+                    }`}>
+                      {selectedProfile.mode === 'Continuous' ? 'In động (Continuous)' : 'In tĩnh (Intermittent)'}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-200">
+                  <span>Dòng máy: {selectedProfile.category}</span>
+                  <span>{selectedProfile.dpi} DPI</span>
+                </div>
+              </div>
               {/* Coder Format / Template Selector */}
               {isTij ? (
                 <div>

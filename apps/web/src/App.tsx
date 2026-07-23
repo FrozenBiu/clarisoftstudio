@@ -184,9 +184,22 @@ export function App() {
         <div className="flex items-center gap-4">
           <span className="font-sans font-medium">Ready</span>
           <span className="text-slate-400">|</span>
-          <span className="text-slate-600 font-sans">
-            {doc ? doc.targetPrinter.model : 'Chưa có bản tin (Nhấn Ctrl+N để tạo mới)'}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-600 font-sans">
+              {doc ? doc.targetPrinter.model : 'Chưa có bản tin (Nhấn Ctrl+N để tạo mới)'}
+            </span>
+            {doc?.targetPrinter.mode && (
+              <span
+                className={`px-1.5 py-0.2 text-[10px] rounded font-semibold tracking-wide ${
+                  doc.targetPrinter.mode === 'Continuous'
+                    ? 'bg-blue-100 text-blue-700 border border-blue-300'
+                    : 'bg-purple-100 text-purple-700 border border-purple-300'
+                }`}
+              >
+                {doc.targetPrinter.mode === 'Continuous' ? 'In động (Continuous)' : 'In tĩnh (Intermittent)'}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-6">
@@ -228,6 +241,7 @@ export function App() {
         onClose={() => setModalOpen('isSelectCoderOpen', false)}
         onConfirm={selectCoderConfirm}
         currentCoder={doc?.targetPrinter.model || 'DataFlex 6330(53mm)'}
+        currentMode={doc?.targetPrinter.mode}
         currentWidth={doc?.targetPrinter.printheadWidthMm || 53.33}
         currentHeight={doc?.targetPrinter.printheadHeightMm || 75.0}
         currentFormat={doc?.targetPrinter.formatName}

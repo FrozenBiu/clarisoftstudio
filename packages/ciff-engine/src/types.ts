@@ -205,6 +205,7 @@ export interface CiffDocument {
     formatName?: string;
     orientation?: 0 | 90 | 180 | 270;
     inverse?: boolean;
+    mode?: 'Continuous' | 'Intermittent'; // Chế độ in: In động (Continuous) hoặc In tĩnh (Intermittent)
   };
   jobMetadata: {
     jobCode: string;
