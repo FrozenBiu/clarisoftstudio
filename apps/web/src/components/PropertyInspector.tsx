@@ -2,6 +2,7 @@ import React from 'react';
 import { Settings, Sliders, Type, Barcode, Shapes, Maximize2, AlertTriangle } from 'lucide-react';
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../lib/coderProfiles';
+import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
 
 interface PropertyInspectorProps {
   field: CiffField | null;
@@ -42,12 +43,18 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
     }
   };
 
+  const isRotated = field.rotation === 90 || field.rotation === 270;
+  const boundW = isRotated ? field.heightMm : field.widthMm;
+  const boundH = isRotated ? field.widthMm : field.heightMm;
+
   const isOutOfBounds = targetPrinter && (
     field.xMm < -0.05 ||
     field.yMm < -0.05 ||
-    (field.xMm + field.widthMm) > (targetPrinter.printheadWidthMm + 0.05) ||
-    (field.yMm + field.heightMm) > (targetPrinter.printheadHeightMm + 0.05)
+    (field.xMm + boundW) > (targetPrinter.printheadWidthMm + 0.05) ||
+    (field.yMm + boundH) > (targetPrinter.printheadHeightMm + 0.05)
   );
+
+  const isTextField = field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE';
 
   return (
     <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 flex flex-col h-full text-[13px] z-20 shadow-sm overflow-y-auto font-sans">
@@ -109,24 +116,28 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
               />
             </div>
-            <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+            <div className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? 'bg-slate-100 cursor-not-allowed' : 'bg-white'}`}>
               <span className="text-[11px] text-slate-400 block font-mono">Width (mm)</span>
               <input
                 type="number"
-                step="1"
+                step="0.5"
                 value={field.widthMm}
+                readOnly={isTextField}
+                disabled={isTextField}
                 onChange={e => handleNumChange('widthMm', e.target.value)}
-                className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? 'text-slate-500 cursor-not-allowed' : 'text-slate-800'}`}
               />
             </div>
-            <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+            <div className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? 'bg-slate-100 cursor-not-allowed' : 'bg-white'}`}>
               <span className="text-[11px] text-slate-400 block font-mono">Height (mm)</span>
               <input
                 type="number"
-                step="1"
+                step="0.5"
                 value={field.heightMm}
+                readOnly={isTextField}
+                disabled={isTextField}
                 onChange={e => handleNumChange('heightMm', e.target.value)}
-                className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? 'text-slate-500 cursor-not-allowed' : 'text-slate-800'}`}
               />
             </div>
           </div>
@@ -175,29 +186,57 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               <textarea
                 rows={2}
                 value={(field as TextField).content}
-                onChange={e => onChange({ ...field, content: e.target.value } as TextField)}
+                onChange={e => {
+                  const newContent = e.target.value;
+                  const isCij = isCijCoder(coderModel);
+                  const currentFont = (field as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
+                  const currentPtOrDots = isCij
+                    ? ((field as TextField).fontSizeDots || 5)
+                    : ((field as TextField).fontSizePt || 11);
+                  const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(field as TextField).bold);
+
+                  onChange({
+                    ...field,
+                    content: newContent,
+                    widthMm: bounds.widthMm,
+                    heightMm: bounds.heightMm,
+                    ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                  } as TextField);
+                }}
                 className="w-full bg-white border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 items-start">
               <div>
-                <span className="text-[12px] text-slate-600 block mb-1">Kiểu phông (Face)</span>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">Font</span>
                 <select
-                  value={(field as TextField).fontFace || (isCijCoder(coderModel) ? 'Videojet Matrix 7x5' : 'Arial')}
-                  onChange={e => onChange({ ...field, fontFace: e.target.value } as TextField)}
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px]"
+                  value={(field as TextField).fontFace || (isCijCoder(coderModel) ? '5 high International' : 'Arial')}
+                  onChange={e => {
+                    const val = e.target.value;
+                    const isCij = isCijCoder(coderModel);
+                    const currentContent = (field as TextField).content || 'DefaultText';
+                    const currentPtOrDots = isCij
+                      ? ((field as TextField).fontSizeDots || 5)
+                      : ((field as TextField).fontSizePt || 11);
+                    const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(field as TextField).bold);
+
+                    onChange({
+                      ...field,
+                      fontFace: val,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                      ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                    } as TextField);
+                  }}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
                 >
                   {isCijCoder(coderModel) ? (
-                    <>
-                      <option value="Videojet Matrix 5x5">Matrix 5x5</option>
-                      <option value="Videojet Matrix 7x5">Matrix 7x5</option>
-                      <option value="Videojet Matrix 9x7">Matrix 9x7</option>
-                      <option value="Videojet Matrix 12x10">Matrix 12x10</option>
-                      <option value="Videojet Matrix 16x10">Matrix 16x10</option>
-                      <option value="Videojet Matrix 24x16">Matrix 24x16</option>
-                      <option value="Videojet Matrix 32x24">Matrix 32x24</option>
-                    </>
+                    CIJ_FONTS.map(f => (
+                      <option key={f.name} value={f.name}>
+                        {f.name}
+                      </option>
+                    ))
                   ) : (
                     <>
                       <option value="Arial">Arial</option>
@@ -207,66 +246,68 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     </>
                   )}
                 </select>
-              </div>
 
-              {isCijCoder(coderModel) ? (
-                <div>
-                  <span className="text-[12px] text-slate-600 block mb-1">Cỡ chữ Dots</span>
-                  <select
-                    value={(field as TextField).fontSizeDots || 7}
+                {/* Checkbox Bold nằm ở dưới phần chọn font */}
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                  <input
+                    type="checkbox"
+                    checked={!!(field as TextField).bold}
                     onChange={e => {
-                      const dots = parseInt(e.target.value) || 7;
+                      const newBold = e.target.checked;
+                      const isCij = isCijCoder(coderModel);
+                      const currentContent = (field as TextField).content || 'DefaultText';
+                      const currentFont = (field as TextField).fontFace || 'Arial';
+                      const currentPt = (field as TextField).fontSizePt || 11;
+                      const bounds = calculateFieldTextBounds(currentContent, currentFont, currentPt, isCij, newBold);
                       onChange({
                         ...field,
-                        fontSizeDots: dots
+                        bold: newBold,
+                        widthMm: bounds.widthMm,
+                        heightMm: bounds.heightMm
                       } as TextField);
                     }}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px]"
-                  >
-                    <option value={5}>5 Dots (Micro)</option>
-                    <option value={7}>7 Dots (1 dòng chuẩn)</option>
-                    <option value={9}>9 Dots</option>
-                    <option value={12}>12 Dots</option>
-                    <option value={16}>16 Dots (2 dòng)</option>
-                    <option value={24}>24 Dots</option>
-                    <option value={32}>32 Dots (4 dòng)</option>
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[12px] text-slate-600">Cỡ chữ (pt)</span>
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...field, bold: !(field as TextField).bold } as TextField)}
-                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold border transition-colors ${
-                        (field as TextField).bold
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                      }`}
-                      title="Bật/Tắt in đậm (Bold)"
-                    >
-                      B
-                    </button>
-                  </div>
+                    className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span>Bold</span>
+                </label>
+              </div>
+
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">Font size</span>
+                {isCijCoder(coderModel) ? (
+                  <input
+                    type="text"
+                    disabled
+                    value={
+                      (field as TextField).fontSizeDots ||
+                      getCijFontByName((field as TextField).fontFace).dots
+                    }
+                    className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-slate-700 cursor-not-allowed text-[12px] h-[30px]"
+                  />
+                ) : (
                   <input
                     type="number"
                     step="1"
-                    min="4"
+                    min="1"
                     max="144"
                     value={(field as TextField).fontSizePt || (field as TextField).pitch || 11}
                     onChange={e => {
-                      const pt = parseFloat(e.target.value) || 11;
+                      const pt = parseFloat(e.target.value) || 1;
+                      const currentContent = (field as TextField).content || 'DefaultText';
+                      const currentFont = (field as TextField).fontFace || 'Arial';
+                      const bounds = calculateFieldTextBounds(currentContent, currentFont, pt, false, !!(field as TextField).bold);
                       onChange({
                         ...field,
                         fontSizePt: pt,
-                        pitch: pt
+                        pitch: pt,
+                        widthMm: bounds.widthMm,
+                        heightMm: bounds.heightMm
                       } as TextField);
                     }}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px]"
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
                   />
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Variable Expiry / Clock / Counter Config */}

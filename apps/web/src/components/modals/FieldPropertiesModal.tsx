@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../../lib/coderProfiles';
+import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../../lib/cijFonts';
+import { isFieldNameDuplicate } from '../../lib/fieldUtils';
 import { toast } from 'sonner';
 
 interface FieldPropertiesModalProps {
@@ -9,6 +11,7 @@ interface FieldPropertiesModalProps {
   onClose: () => void;
   onSave: (updated: CiffField) => void;
   coderModel?: string;
+  existingFields?: CiffField[];
 }
 
 export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
@@ -16,50 +19,167 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   field,
   onClose,
   onSave,
-  coderModel
+  coderModel,
+  existingFields = []
 }) => {
   const [activeTab, setActiveTab] = useState<'text' | 'font' | 'general' | 'barcode'>('text');
   const [draftField, setDraftField] = useState<CiffField | null>(null);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const prevFieldIdRef = useRef<string | null>(null);
+  const prevIsOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
-    if (field) {
-      setDraftField({ ...field });
-      if (field.type === 'BARCODE') {
-        setActiveTab('barcode');
+    if (isOpen && field) {
+      const isJustOpened = !prevIsOpenRef.current;
+      const isDifferentField = prevFieldIdRef.current !== field.id;
+
+      if (isJustOpened || isDifferentField) {
+        setDraftField({ ...field });
+        setActiveTab(field.type === 'BARCODE' ? 'barcode' : 'text');
+        prevFieldIdRef.current = field.id;
       } else {
-        setActiveTab('text');
+        // Đang mở cùng một field (ví dụ sau khi bấm Apply), cập nhật dữ liệu nhưng giữ nguyên tab hiện tại
+        setDraftField({ ...field });
+      }
+    } else if (!isOpen) {
+      prevFieldIdRef.current = null;
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [field, isOpen]);
+
+  // Khởi tạo vị trí ban đầu (chếch về góc phải như bản gốc CLARiSOFT để không che canvas)
+  useEffect(() => {
+    if (isOpen) {
+      if (!position) {
+        const modalWidth = 490;
+        const modalHeight = 560;
+        let initialX: number;
+        let initialY: number;
+
+        if (window.innerWidth >= 950) {
+          initialX = Math.max(20, window.innerWidth - modalWidth - 40);
+          initialY = Math.max(20, Math.min(80, (window.innerHeight - modalHeight) / 2));
+        } else {
+          initialX = Math.max(10, (window.innerWidth - modalWidth) / 2);
+          initialY = Math.max(10, (window.innerHeight - modalHeight) / 2);
+        }
+        setPosition({ x: initialX, y: initialY });
       }
     }
-  }, [field, isOpen]);
+  }, [isOpen]);
+
+  // Phím tắt Escape để đóng hộp thoại
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  // Xử lý kéo thả (drag & drop) hộp thoại theo Title Bar
+  const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+
+    const startMouseX = e.clientX;
+    const startMouseY = e.clientY;
+    const startPosX = position?.x ?? Math.max(10, (window.innerWidth - 490) / 2);
+    const startPosY = position?.y ?? Math.max(10, (window.innerHeight - 560) / 2);
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const dx = moveEvent.clientX - startMouseX;
+      const dy = moveEvent.clientY - startMouseY;
+
+      const modalWidth = modalRef.current?.offsetWidth || 490;
+      const modalHeight = modalRef.current?.offsetHeight || 560;
+
+      // Giới hạn trong viewport không để dialog trượt khỏi màn hình
+      const minX = 0;
+      const maxX = Math.max(0, window.innerWidth - modalWidth);
+      const minY = 0;
+      const maxY = Math.max(0, window.innerHeight - 40);
+
+      const nextX = Math.min(Math.max(minX, startPosX + dx), maxX);
+      const nextY = Math.min(Math.max(minY, startPosY + dy), maxY);
+
+      setPosition({ x: nextX, y: nextY });
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
 
   if (!isOpen || !draftField) return null;
 
   const isText = draftField.type === 'TEXT_FIXED' || draftField.type === 'TEXT_VARIABLE';
   const isBarcode = draftField.type === 'BARCODE';
 
-  const handleApply = () => {
-    if (draftField) {
-      onSave(draftField);
-      toast.success(`Đã cập nhật thuộc tính: ${draftField.name}`);
+  // Kiểm tra tính hợp lệ và trùng lặp của Field Name
+  const validateFieldName = (): boolean => {
+    if (!draftField) return false;
+    const trimmed = draftField.name ? draftField.name.trim() : '';
+    if (!trimmed) {
+      toast.error('Tên trường (Field Name) không được để trống!');
+      return false;
     }
+    if (isFieldNameDuplicate(trimmed, draftField.id, existingFields)) {
+      toast.error(`Tên trường "${trimmed}" đã tồn tại trong bản tin. Vui lòng nhập tên khác!`);
+      return false;
+    }
+    return true;
+  };
+
+  const handleApply = () => {
+    if (!draftField) return;
+    if (!validateFieldName()) return;
+    const sanitized = { ...draftField, name: draftField.name.trim() };
+    setDraftField(sanitized);
+    onSave(sanitized);
+    toast.success(`Đã cập nhật thuộc tính: ${sanitized.name}`);
   };
 
   const handleOk = () => {
-    handleApply();
+    if (!draftField) return;
+    if (!validateFieldName()) return;
+    const sanitized = { ...draftField, name: draftField.name.trim() };
+    onSave(sanitized);
+    toast.success(`Đã cập nhật thuộc tính: ${sanitized.name}`);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[14px]">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
-        {/* Title Bar */}
-        <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between">
-          <span className="font-semibold text-slate-800 text-[13px]">
+    <div className="fixed inset-0 z-50 pointer-events-none select-none text-[14px]">
+      <div
+        ref={modalRef}
+        style={
+          position
+            ? { left: `${position.x}px`, top: `${position.y}px` }
+            : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
+        }
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
+      >
+        {/* Title Bar - Drag handle */}
+        <div
+          onMouseDown={handleTitleMouseDown}
+          className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between cursor-move select-none active:cursor-grabbing"
+        >
+          <span className="font-semibold text-slate-800 text-[13px] pointer-events-none">
             {isText ? 'Text Properties' : isBarcode ? 'Barcode Properties' : 'Graphic Properties'}
           </span>
           <button
             onClick={onClose}
             className="w-5 h-5 flex items-center justify-center rounded hover:bg-red-500 hover:text-white text-slate-500 text-[13px] font-bold"
+            title="Đóng (Esc)"
           >
             ✕
           </button>
@@ -164,7 +284,22 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   <input
                     type="text"
                     value={(draftField as TextField).content}
-                    onChange={e => setDraftField({ ...draftField, content: e.target.value } as TextField)}
+                    onChange={e => {
+                      const newContent = e.target.value;
+                      const isCij = isCijCoder(coderModel);
+                      const currentFont = (draftField as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
+                      const currentPtOrDots = isCij
+                        ? ((draftField as TextField).fontSizeDots || 5)
+                        : ((draftField as TextField).fontSizePt || 11);
+                      const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(draftField as TextField).bold);
+                      setDraftField({
+                        ...draftField,
+                        content: newContent,
+                        widthMm: bounds.widthMm,
+                        heightMm: bounds.heightMm,
+                        ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                      } as TextField);
+                    }}
                     className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
                   />
                   <button
@@ -250,20 +385,31 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                 <div>
                   <span className="text-slate-600 text-xs block mb-1">Font Name</span>
                   <select
-                    value={(draftField as TextField).fontFace || (isCijCoder(coderModel) ? 'Videojet Matrix 7x5' : 'Arial')}
-                    onChange={e => setDraftField({ ...draftField, fontFace: e.target.value } as TextField)}
+                    value={(draftField as TextField).fontFace || (isCijCoder(coderModel) ? '5 high International' : 'Arial')}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const isCij = isCijCoder(coderModel);
+                      const currentContent = (draftField as TextField).content || 'DefaultText';
+                      const currentPtOrDots = isCij
+                        ? ((draftField as TextField).fontSizeDots || 5)
+                        : ((draftField as TextField).fontSizePt || 11);
+                      const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(draftField as TextField).bold);
+                      setDraftField({
+                        ...draftField,
+                        fontFace: val,
+                        widthMm: bounds.widthMm,
+                        heightMm: bounds.heightMm,
+                        ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                      } as TextField);
+                    }}
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
                   >
                     {isCijCoder(coderModel) ? (
-                      <>
-                        <option value="Videojet Matrix 5x5">Matrix 5x5</option>
-                        <option value="Videojet Matrix 7x5">Matrix 7x5</option>
-                        <option value="Videojet Matrix 9x7">Matrix 9x7</option>
-                        <option value="Videojet Matrix 12x10">Matrix 12x10</option>
-                        <option value="Videojet Matrix 16x10">Matrix 16x10</option>
-                        <option value="Videojet Matrix 24x16">Matrix 24x16</option>
-                        <option value="Videojet Matrix 32x24">Matrix 32x24</option>
-                      </>
+                      CIJ_FONTS.map(f => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))
                     ) : (
                       <>
                         <option value="Arial">Arial</option>
@@ -277,25 +423,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
                 {isCijCoder(coderModel) ? (
                   <div>
-                    <span className="text-slate-600 text-xs block mb-1">Font Size (Dots)</span>
-                    <select
-                      value={(draftField as TextField).fontSizeDots || 7}
-                      onChange={e =>
-                        setDraftField({
-                          ...draftField,
-                          fontSizeDots: parseInt(e.target.value) || 7
-                        } as TextField)
+                    <span className="text-slate-600 text-xs block mb-1">Font Size</span>
+                    <input
+                      type="text"
+                      disabled
+                      value={
+                        (draftField as TextField).fontSizeDots ||
+                        getCijFontByName((draftField as TextField).fontFace).dots
                       }
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
-                    >
-                      <option value={5}>5 Dots (Micro)</option>
-                      <option value={7}>7 Dots (1 dòng chuẩn)</option>
-                      <option value={9}>9 Dots</option>
-                      <option value={12}>12 Dots</option>
-                      <option value={16}>16 Dots (2 dòng)</option>
-                      <option value={24}>24 Dots</option>
-                      <option value={32}>32 Dots (4 dòng)</option>
-                    </select>
+                      className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs font-mono font-bold text-slate-700 cursor-not-allowed"
+                    />
                   </div>
                 ) : (
                   <div>
@@ -303,15 +440,20 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     <input
                       type="number"
                       step="1"
-                      min="4"
+                      min="1"
                       max="144"
                       value={(draftField as TextField).fontSizePt || (draftField as TextField).pitch || 11}
                       onChange={e => {
-                        const pt = parseFloat(e.target.value) || 11;
+                        const pt = parseFloat(e.target.value) || 1;
+                        const currentContent = (draftField as TextField).content || 'DefaultText';
+                        const currentFont = (draftField as TextField).fontFace || 'Arial';
+                        const bounds = calculateFieldTextBounds(currentContent, currentFont, pt, false, !!(draftField as TextField).bold);
                         setDraftField({
                           ...draftField,
                           fontSizePt: pt,
-                          pitch: pt
+                          pitch: pt,
+                          widthMm: bounds.widthMm,
+                          heightMm: bounds.heightMm
                         } as TextField);
                       }}
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
@@ -356,7 +498,20 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="checkbox"
                       disabled={isCijCoder(coderModel)}
                       checked={!isCijCoder(coderModel) && (draftField as TextField).bold}
-                      onChange={e => setDraftField({ ...draftField, bold: e.target.checked } as TextField)}
+                      onChange={e => {
+                        const newBold = e.target.checked;
+                        const isCij = isCijCoder(coderModel);
+                        const currentContent = (draftField as TextField).content || 'DefaultText';
+                        const currentFont = (draftField as TextField).fontFace || 'Arial';
+                        const currentPt = (draftField as TextField).fontSizePt || 11;
+                        const bounds = calculateFieldTextBounds(currentContent, currentFont, currentPt, isCij, newBold);
+                        setDraftField({
+                          ...draftField,
+                          bold: newBold,
+                          widthMm: bounds.widthMm,
+                          heightMm: bounds.heightMm
+                        } as TextField);
+                      }}
                       className="w-3.5 h-3.5 text-blue-600 rounded"
                     />
                     Bold {isCijCoder(coderModel) && <span className="text-[11px] text-slate-400">(Không áp dụng cho máy CIJ)</span>}
@@ -513,8 +668,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.1"
                       value={draftField.widthMm}
+                      readOnly={isText}
+                      disabled={isText}
                       onChange={e => setDraftField({ ...draftField, widthMm: parseFloat(e.target.value) || 1 })}
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isText ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'}`}
                     />
                   </div>
                   <div>
@@ -523,8 +680,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.1"
                       value={draftField.heightMm}
+                      readOnly={isText}
+                      disabled={isText}
                       onChange={e => setDraftField({ ...draftField, heightMm: parseFloat(e.target.value) || 1 })}
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isText ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'}`}
                     />
                   </div>
                 </div>

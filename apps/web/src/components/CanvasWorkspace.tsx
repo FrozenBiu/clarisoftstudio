@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { CiffDocument, CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
 import { renderBarcodeDataUrl } from '../lib/barcode-renderer';
-import { isCijCoder } from '../lib/coderProfiles';
+import { isCijCoder, CIJ_FORMATS } from '../lib/coderProfiles';
 
 interface CanvasWorkspaceProps {
   document: CiffDocument | null;
@@ -35,10 +35,6 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragStart, setDragStart] = useState<{ x: number; y: number; origX: number; origY: number } | null>(null);
 
-  const [resizingId, setResizingId] = useState<string | null>(null);
-  const [resizeHandle, setResizeHandle] = useState<string | null>(null);
-  const [resizeStart, setResizeStart] = useState<{ x: number; y: number; origW: number; origH: number; origX: number; origY: number } | null>(null);
-
   const [cursorPos, setCursorPos] = useState<{ xMm: number; yMm: number }>({ xMm: 0, yMm: 0 });
 
   const printheadWidthPx = doc ? doc.targetPrinter.printheadWidthMm * MM_TO_PX * zoom : 0;
@@ -50,11 +46,14 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
     const maxW = doc.targetPrinter.printheadWidthMm;
     const maxH = doc.targetPrinter.printheadHeightMm;
     const tolerance = 0.05; // 0.05mm dung sai số thực
+    const isRotated = f.rotation === 90 || f.rotation === 270;
+    const boundW = isRotated ? f.heightMm : f.widthMm;
+    const boundH = isRotated ? f.widthMm : f.heightMm;
     return (
       f.xMm < -tolerance ||
       f.yMm < -tolerance ||
-      (f.xMm + f.widthMm) > (maxW + tolerance) ||
-      (f.yMm + f.heightMm) > (maxH + tolerance)
+      (f.xMm + boundW) > (maxW + tolerance) ||
+      (f.yMm + boundH) > (maxH + tolerance)
     );
   };
 
@@ -118,31 +117,12 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
           onUpdateField({ ...f, xMm: newX, yMm: newY });
         }
       }
-    } else if (resizingId && resizeStart && resizeHandle && doc) {
-      const deltaW = (e.clientX - resizeStart.x) / (MM_TO_PX * zoom);
-      const deltaH = (e.clientY - resizeStart.y) / (MM_TO_PX * zoom);
-
-      let newW = Math.max(2, resizeStart.origW + (resizeHandle.includes('e') ? deltaW : 0));
-      let newH = Math.max(2, resizeStart.origH + (resizeHandle.includes('s') ? deltaH : 0));
-
-      if (snapToGrid) {
-        newW = Math.round(newW * 2) / 2;
-        newH = Math.round(newH * 2) / 2;
-      }
-
-      const f = doc.fields.find(field => field.id === resizingId);
-      if (f) {
-        onUpdateField({ ...f, widthMm: Number(newW.toFixed(2)), heightMm: Number(newH.toFixed(2)) });
-      }
     }
   };
 
   const handleMouseUp = () => {
     setDraggingId(null);
     setDragStart(null);
-    setResizingId(null);
-    setResizeHandle(null);
-    setResizeStart(null);
   };
 
   // Generate Millimeter Ruler Ticks (10, 20, 30, ...)
@@ -214,21 +194,42 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
 
         {/* Printable Canvas Workspace (Orange Background with White Printable Box at X=0, Y=0) */}
         <div className="relative p-0 m-0" style={{ width: '2500px', height: '2500px' }}>
-          {doc && (
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: `${printheadWidthPx}px`,
-                height: `${printheadHeightPx}px`,
-                backgroundImage: snapToGrid
-                  ? `radial-gradient(circle, #94a3b8 1px, transparent 1px)`
-                  : 'none',
-                backgroundSize: `${MM_TO_PX * zoom * 5}px ${MM_TO_PX * zoom * 5}px`
-              }}
-              className="overflow-visible cursor-crosshair bg-white border border-slate-400 shadow-lg"
-            >
+          {doc && (() => {
+            const isCij = isCijCoder(doc.targetPrinter.model);
+            const cijFmt = isCij
+              ? CIJ_FORMATS.find(f => Math.abs(f.heightMm - doc.targetPrinter.printheadHeightMm) < 0.1)
+              : null;
+            const dotsCount = cijFmt
+              ? cijFmt.heightDots
+              : (isCij ? Math.max(5, Math.round(doc.targetPrinter.printheadHeightMm / 0.423)) : 0);
+
+            return (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: `${printheadWidthPx}px`,
+                  height: `${printheadHeightPx}px`,
+                  backgroundImage: snapToGrid
+                    ? `radial-gradient(circle, #94a3b8 1px, transparent 1px)`
+                    : 'none',
+                  backgroundSize: `${MM_TO_PX * zoom * 5}px ${MM_TO_PX * zoom * 5}px`
+                }}
+                className="overflow-visible cursor-crosshair bg-white border border-slate-400 shadow-lg"
+              >
+                {/* CIJ Dot Matrix Guide Lines (Như ảnh 3 & 4 của CLARiSOFT) */}
+                {isCij && dotsCount > 0 && (
+                  <div className="absolute inset-0 pointer-events-none flex flex-col justify-between overflow-hidden opacity-30 select-none">
+                    {Array.from({ length: dotsCount }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="w-full border-b border-dotted border-slate-600"
+                        style={{ height: `${printheadHeightPx / dotsCount}px` }}
+                      />
+                    ))}
+                  </div>
+                )}
               {doc.fields.map(field => {
                 const isSelected = field.id === selectedFieldId;
                 const isOutOfBounds = isFieldOutOfBounds(field);
@@ -242,21 +243,16 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
                 // 2. Máy TTO / TIJ: in nét liền -> cỡ chữ là font size (pt)
                 const tf = field as TextField;
                 const isCij = isCijCoder(doc.targetPrinter.model);
-                let baseFontSize: number;
+                let finalFontSize: number;
 
                 if (isCij) {
-                  const dots = tf.fontSizeDots || 7;
-                  baseFontSize = dots * 0.32 * MM_TO_PX * zoom;
+                  // Với máy CIJ: cỡ chữ tự động lấp đầy vừa vặn 92% chiều cao khung in dot
+                  finalFontSize = Math.max(6, height * 0.92);
                 } else {
+                  // Với máy TrueType (DataFlex, TIJ, Laser...): cỡ chữ chuẩn theo pt
                   const pt = tf.fontSizePt || tf.pitch || 11;
-                  baseFontSize = pt * (25.4 / 72) * MM_TO_PX * zoom;
+                  finalFontSize = pt * (25.4 / 72) * MM_TO_PX * zoom;
                 }
-
-                // Giới hạn chữ không bị tràn ra ngoài khung (bounding box)
-                const maxAllowedH = height * 0.90;
-                const charLen = Math.max(1, tf.content ? tf.content.length : 1);
-                const maxAllowedW = (width - 2) / (charLen * 0.50);
-                const finalFontSize = Math.max(8, Math.min(baseFontSize, maxAllowedH, maxAllowedW > 6 ? maxAllowedW : baseFontSize));
 
                 // Báo đỏ khi phần tử nằm ngoài vùng in bản tin (như phần mềm gốc CLARiSOFT)
                 const textColorClass = isOutOfBounds
@@ -273,43 +269,51 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
                   ? 'outline outline-1 outline-blue-600 outline-dashed z-20'
                   : 'hover:outline hover:outline-1 hover:outline-slate-400';
 
-                const handleBgClass = isOutOfBounds ? 'bg-red-600' : 'bg-blue-600';
+                    // Bù trừ dịch chuyển toạ độ khi xoay để góc trên-trái (Bounding Box) luôn khớp toạ độ (left, top)
+                    let rotationTransform = 'none';
+                    if (field.rotation === 90) {
+                      rotationTransform = `translate(${height}px, 0px) rotate(90deg)`;
+                    } else if (field.rotation === 180) {
+                      rotationTransform = `translate(${width}px, ${height}px) rotate(180deg)`;
+                    } else if (field.rotation === 270) {
+                      rotationTransform = `translate(0px, ${width}px) rotate(270deg)`;
+                    }
 
-                return (
-                  <div
-                    key={field.id}
-                    onClick={e => {
-                      e.stopPropagation();
-                      onSelectField(field.id);
-                    }}
-                    onDoubleClick={e => {
-                      e.stopPropagation();
-                      onSelectField(field.id);
-                      onDoubleClickField(field);
-                    }}
-                    onMouseDown={e => {
-                      e.stopPropagation();
-                      onSelectField(field.id);
-                      setDraggingId(field.id);
-                      setDragStart({
-                        x: e.clientX,
-                        y: e.clientY,
-                        origX: field.xMm,
-                        origY: field.yMm
-                      });
-                    }}
-                    style={{
-                      left: `${left}px`,
-                      top: `${top}px`,
-                      width: `${width}px`,
-                      height: `${height}px`,
-                      transform: `rotate(${field.rotation}deg)`,
-                      transformOrigin: 'top left'
-                    }}
-                    className={`absolute cursor-move select-none ${
-                      field.inverse ? 'bg-slate-900 p-0.5' : ''
-                    } ${textColorClass} ${outlineClass}`}
-                  >
+                    return (
+                      <div
+                        key={field.id}
+                        onClick={e => {
+                          e.stopPropagation();
+                          onSelectField(field.id);
+                        }}
+                        onDoubleClick={e => {
+                          e.stopPropagation();
+                          onSelectField(field.id);
+                          onDoubleClickField(field);
+                        }}
+                        onMouseDown={e => {
+                          e.stopPropagation();
+                          onSelectField(field.id);
+                          setDraggingId(field.id);
+                          setDragStart({
+                            x: e.clientX,
+                            y: e.clientY,
+                            origX: field.xMm,
+                            origY: field.yMm
+                          });
+                        }}
+                        style={{
+                          left: `${left}px`,
+                          top: `${top}px`,
+                          width: `${width}px`,
+                          height: `${height}px`,
+                          transform: rotationTransform,
+                          transformOrigin: 'top left'
+                        }}
+                        className={`absolute cursor-move select-none ${
+                          field.inverse ? 'bg-slate-900 p-0.5' : ''
+                        } ${textColorClass} ${outlineClass}`}
+                      >
                     {/* Content Rendering */}
                     {field.type === 'BARCODE' ? (
                       <div className={`w-full h-full flex flex-col items-center justify-center p-0.5 ${isOutOfBounds ? 'border border-red-500' : ''}`}>
@@ -342,92 +346,31 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
                     ) : (
                       <div
                         style={{
-                          fontFamily: tf.fontFace || 'Arial, sans-serif',
+                          fontFamily: isCij
+                            ? "'Courier New', Courier, monospace"
+                            : (tf.fontFace || 'Arial, sans-serif'),
                           fontSize: `${finalFontSize}px`,
-                          fontWeight: tf.bold ? 'bold' : 'normal',
+                          fontWeight: isCij ? 'bold' : (tf.bold ? 'bold' : 'normal'),
                           fontStyle: tf.italic ? 'italic' : 'normal',
-                          lineHeight: 1.15,
+                          lineHeight: 1,
+                          letterSpacing: isCij ? '0.04em' : 'normal',
                           display: 'flex',
                           alignItems: 'center',
                           color: isOutOfBounds ? '#dc2626' : undefined
                         }}
-                        className="w-full h-full overflow-hidden whitespace-nowrap px-0.5"
+                        className="w-full h-full overflow-hidden whitespace-nowrap select-none"
                       >
                         {tf.content}
                       </div>
                     )}
 
-                  {/* 8 Selection Handles (Blue when normal, Red when Out Of Bounds) */}
-                  {isSelected && (
-                    <>
-                      {/* Top-Left */}
-                      <div className={`absolute -top-1 -left-1 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-nw-resize`} />
-                      {/* Top-Middle */}
-                      <div className={`absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-n-resize`} />
-                      {/* Top-Right */}
-                      <div className={`absolute -top-1 -right-1 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-ne-resize`} />
-                      {/* Middle-Left */}
-                      <div className={`absolute top-1/2 -left-1 -translate-y-1/2 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-w-resize`} />
-                      {/* Middle-Right */}
-                      <div
-                        onMouseDown={e => {
-                          e.stopPropagation();
-                          setResizingId(field.id);
-                          setResizeHandle('e');
-                          setResizeStart({
-                            x: e.clientX,
-                            y: e.clientY,
-                            origW: field.widthMm,
-                            origH: field.heightMm,
-                            origX: field.xMm,
-                            origY: field.yMm
-                          });
-                        }}
-                        className={`absolute top-1/2 -right-1 -translate-y-1/2 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-e-resize`}
-                      />
-                      {/* Bottom-Left */}
-                      <div className={`absolute -bottom-1 -left-1 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-sw-resize`} />
-                      {/* Bottom-Middle */}
-                      <div
-                        onMouseDown={e => {
-                          e.stopPropagation();
-                          setResizingId(field.id);
-                          setResizeHandle('s');
-                          setResizeStart({
-                            x: e.clientX,
-                            y: e.clientY,
-                            origW: field.widthMm,
-                            origH: field.heightMm,
-                            origX: field.xMm,
-                            origY: field.yMm
-                          });
-                        }}
-                        className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-s-resize`}
-                      />
-                      {/* Bottom-Right */}
-                      <div
-                        onMouseDown={e => {
-                          e.stopPropagation();
-                          setResizingId(field.id);
-                          setResizeHandle('se');
-                          setResizeStart({
-                            x: e.clientX,
-                            y: e.clientY,
-                            origW: field.widthMm,
-                            origH: field.heightMm,
-                            origX: field.xMm,
-                            origY: field.yMm
-                          });
-                        }}
-                        className={`absolute -bottom-1 -right-1 w-2.5 h-2.5 ${handleBgClass} border border-white cursor-se-resize shadow`}
-                      />
-                    </>
-                  )}
+
                 </div>
               );
             })}
           </div>
-        )}
+        );
+      })()}
         </div>
       </div>
     </div>

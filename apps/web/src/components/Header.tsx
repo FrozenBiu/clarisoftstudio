@@ -27,7 +27,30 @@ import {
 import { toast } from 'sonner';
 import { CiffDocument, CiffSerializer, UsbExporter } from '@claritysoft/ciff-engine';
 import JSZip from 'jszip';
-import { ZOOM_LEVELS, CODER_CATALOG } from '../lib/coderProfiles';
+import { ZOOM_LEVELS, CODER_CATALOG, isTijMultiHeadCoder, TIJ_TEMPLATES, isCijCoder, CIJ_FORMATS } from '../lib/coderProfiles';
+
+// Icon Lật Trái / Lật Phải đặc trưng phong cách Videojet CLARiSOFT gốc
+const ClarisoftRotateLeftIcon: React.FC = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-4 h-4">
+    {/* Vách đứng tam giác xanh lá đậm bên trái */}
+    <polygon points="1.5,13.5 1.5,3.5 4.5,13.5" fill="#15803d" />
+    {/* Sườn đồi cỏ xanh lá mạ trải sang phải */}
+    <polygon points="4.5,13.5 14.5,13.5 4.5,7" fill="#4ade80" />
+    {/* Mũi tên xanh dương xoay/lật về bên trái */}
+    <path d="M7.5 3L3.5 6.5L7.5 8L6 6.5L7.5 3Z" fill="#1d4ed8" />
+  </svg>
+);
+
+const ClarisoftRotateRightIcon: React.FC = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-4 h-4">
+    {/* Vách đứng tam giác xanh lá đậm bên phải */}
+    <polygon points="14.5,13.5 14.5,3.5 11.5,13.5" fill="#15803d" />
+    {/* Sườn đồi cỏ xanh lá mạ trải sang trái */}
+    <polygon points="11.5,13.5 1.5,13.5 11.5,7" fill="#4ade80" />
+    {/* Mũi tên xanh dương xoay/lật về bên phải */}
+    <path d="M8.5 3L12.5 6.5L8.5 8L10 6.5L8.5 3Z" fill="#1d4ed8" />
+  </svg>
+);
 
 interface HeaderProps {
   document: CiffDocument | null;
@@ -190,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Align operations
   const handleAlign = (type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
-    if (!selectedFieldId) {
+    if (!doc || !selectedFieldId) {
       toast.info('Hãy chọn một phần tử trước khi căn lề');
       return;
     }
@@ -201,18 +224,49 @@ export const Header: React.FC<HeaderProps> = ({
     const printW = doc.targetPrinter.printheadWidthMm;
     const printH = doc.targetPrinter.printheadHeightMm;
 
+    const isRotated = field.rotation === 90 || field.rotation === 270;
+    const boundW = isRotated ? field.heightMm : field.widthMm;
+    const boundH = isRotated ? field.widthMm : field.heightMm;
+
     if (type === 'left') updated.xMm = 0;
-    if (type === 'center') updated.xMm = Number(((printW - field.widthMm) / 2).toFixed(2));
-    if (type === 'right') updated.xMm = Number((printW - field.widthMm).toFixed(2));
+    if (type === 'center') updated.xMm = Number(((printW - boundW) / 2).toFixed(2));
+    if (type === 'right') updated.xMm = Number((printW - boundW).toFixed(2));
     if (type === 'top') updated.yMm = 0;
-    if (type === 'middle') updated.yMm = Number(((printH - field.heightMm) / 2).toFixed(2));
-    if (type === 'bottom') updated.yMm = Number((printH - field.heightMm).toFixed(2));
+    if (type === 'middle') updated.yMm = Number(((printH - boundH) / 2).toFixed(2));
+    if (type === 'bottom') updated.yMm = Number((printH - boundH).toFixed(2));
 
     onDocumentChange({
       ...doc,
       fields: doc.fields.map(f => (f.id === updated.id ? updated : f))
     });
     toast.success(`Đã căn chỉnh: ${type}`);
+  };
+
+  // Xoay / Lật trường (Rotate Left 90° / Rotate Right 90°)
+  const handleRotate = (direction: 'left' | 'right') => {
+    if (!doc || !selectedFieldId) {
+      toast.info('Hãy chọn một phần tử trước khi xoay');
+      return;
+    }
+    const field = doc.fields.find(f => f.id === selectedFieldId);
+    if (!field) return;
+
+    const currentRotation = field.rotation || 0;
+    let nextRotation: 0 | 90 | 180 | 270;
+    if (direction === 'left') {
+      // Xoay trái 90 độ (ngược chiều kim đồng hồ)
+      nextRotation = ((currentRotation - 90 + 360) % 360) as 0 | 90 | 180 | 270;
+    } else {
+      // Xoay phải 90 độ (thuận chiều kim đồng hồ)
+      nextRotation = ((currentRotation + 90) % 360) as 0 | 90 | 180 | 270;
+    }
+
+    const updated = { ...field, rotation: nextRotation };
+    onDocumentChange({
+      ...doc,
+      fields: doc.fields.map(f => (f.id === updated.id ? updated : f))
+    });
+    toast.success(`Đã xoay: ${nextRotation}°`);
   };
 
   return (
@@ -842,6 +896,30 @@ export const Header: React.FC<HeaderProps> = ({
               <AlignVerticalJustifyEnd className="w-4 h-4" />
             </button>
 
+            {/* 2 Nút Lật Trái, Lật Phải (Rotate Left, Rotate Right) */}
+            <div className="h-5 w-px bg-slate-400 mx-1" />
+
+            <button
+              onClick={() => handleRotate('left')}
+              disabled={!doc || !selectedFieldId}
+              className={`p-1.5 rounded text-slate-700 flex items-center justify-center ${
+                !doc || !selectedFieldId ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+              }`}
+              title="Lật trái 90° (Rotate Left)"
+            >
+              <ClarisoftRotateLeftIcon />
+            </button>
+            <button
+              onClick={() => handleRotate('right')}
+              disabled={!doc || !selectedFieldId}
+              className={`p-1.5 rounded text-slate-700 flex items-center justify-center ${
+                !doc || !selectedFieldId ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+              }`}
+              title="Lật phải 90° (Rotate Right)"
+            >
+              <ClarisoftRotateRightIcon />
+            </button>
+
             <div className="h-5 w-px bg-slate-400 mx-1" />
 
             {/* Zoom In, Out */}
@@ -945,18 +1023,82 @@ export const Header: React.FC<HeaderProps> = ({
               </select>
             </div>
 
-            {/* Format Dropdown */}
+            {/* Format / Template Dropdown */}
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-600 text-[12px]">Format:</span>
-              <select
-                disabled={!doc}
-                className={`bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-800 focus:outline-none ${
-                  !doc ? 'opacity-50 cursor-not-allowed bg-slate-100' : 'cursor-pointer'
-                }`}
-              >
-                <option value="Default">Default</option>
-                <option value="Compact">Compact</option>
-              </select>
+              {doc && isTijMultiHeadCoder(doc.targetPrinter.model) ? (
+                <>
+                  <span className="text-slate-600 text-[12px]">Template:</span>
+                  <select
+                    disabled={!doc}
+                    onChange={(e) => {
+                      if (!doc) return;
+                      const tpl = TIJ_TEMPLATES.find((t) => t.id === e.target.value);
+                      if (tpl) {
+                        onDocumentChange({
+                          ...doc,
+                          targetPrinter: {
+                            ...doc.targetPrinter,
+                            printheadHeightMm: tpl.defaultHeightMm,
+                          },
+                        });
+                        toast.info(`Đã đổi chế độ: ${tpl.label} (${tpl.defaultHeightMm}mm)`);
+                      }
+                    }}
+                    className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-800 focus:outline-none cursor-pointer max-w-[240px]"
+                  >
+                    {TIJ_TEMPLATES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : doc && isCijCoder(doc.targetPrinter.model) ? (
+                <>
+                  <span className="text-slate-600 text-[12px]">Format:</span>
+                  <select
+                    disabled={!doc}
+                    value={
+                      CIJ_FORMATS.find(
+                        (f) =>
+                          Math.abs(f.heightMm - doc.targetPrinter.printheadHeightMm) < 0.1
+                      )?.id || '5-high'
+                    }
+                    onChange={(e) => {
+                      if (!doc) return;
+                      const fmt = CIJ_FORMATS.find((f) => f.id === e.target.value);
+                      if (fmt) {
+                        onDocumentChange({
+                          ...doc,
+                          targetPrinter: {
+                            ...doc.targetPrinter,
+                            printheadHeightMm: fmt.heightMm,
+                            printheadWidthMm: fmt.widthMm,
+                          },
+                        });
+                        toast.info(`Đã đổi khung in: ${fmt.name} (${fmt.widthMm}x${fmt.heightMm}mm)`);
+                      }
+                    }}
+                    className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-800 focus:outline-none cursor-pointer max-w-[160px]"
+                  >
+                    {CIJ_FORMATS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <>
+                  <span className="text-slate-600 text-[12px]">Format:</span>
+                  <select
+                    disabled
+                    className="bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-600 opacity-80 cursor-not-allowed focus:outline-none"
+                  >
+                    <option value="Default">Default</option>
+                  </select>
+                </>
+              )}
             </div>
 
             {/* Direct Export to USB */}

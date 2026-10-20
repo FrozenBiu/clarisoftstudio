@@ -34,15 +34,7 @@ export const CODER_CATALOG: CoderProfile[] = [
   { id: 'df_classic_107_c', category: 'DataFlex', model: 'DataFlex(107mm)', mode: 'Continuous', defaultWidthMm: 106.67, defaultHeightMm: 75.0, dpi: 300 },
   { id: 'df_classic_107_i', category: 'DataFlex', model: 'DataFlex(107mm)', mode: 'Intermittent', defaultWidthMm: 106.67, defaultHeightMm: 75.0, dpi: 300 },
 
-  // 2. Large Character Case Coders - Không có Continuous/Intermittent
-  { id: 'vj2310', category: 'Large Character', model: 'Videojet 2310', defaultWidthMm: 50.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2320', category: 'Large Character', model: 'Videojet 2320', defaultWidthMm: 70.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2330', category: 'Large Character', model: 'Videojet 2330', defaultWidthMm: 100.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2340', category: 'Large Character', model: 'Videojet 2340', defaultWidthMm: 120.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2350', category: 'Large Character', model: 'Videojet 2350', defaultWidthMm: 140.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2351', category: 'Large Character', model: 'Videojet 2351', defaultWidthMm: 140.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2360', category: 'Large Character', model: 'Videojet 2360', defaultWidthMm: 160.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'vj2361', category: 'Large Character', model: 'Videojet 2361', defaultWidthMm: 160.0, defaultHeightMm: 70.0, dpi: 180 },
+  // 2. Large Character Case Coders
   { id: 'vj2380', category: 'Large Character', model: 'VJ2380', defaultWidthMm: 100.0, defaultHeightMm: 70.0, dpi: 180 },
   { id: 'vj9550', category: 'Large Character', model: 'Videojet 9550', defaultWidthMm: 120.0, defaultHeightMm: 100.0, dpi: 300 },
   { id: 'vj9550_160', category: 'Large Character', model: 'Videojet 9550 160', defaultWidthMm: 160.0, defaultHeightMm: 100.0, dpi: 300 },
@@ -50,46 +42,83 @@ export const CODER_CATALOG: CoderProfile[] = [
   { id: 'vj9560_160', category: 'Large Character', model: 'Videojet 9560 160', defaultWidthMm: 160.0, defaultHeightMm: 100.0, dpi: 300 },
   { id: 'vj9560pl', category: 'Large Character', model: 'Videojet 9560PL', defaultWidthMm: 160.0, defaultHeightMm: 100.0, dpi: 300 },
 
-  // 3. CIJ Continuous Inkjet - Không có Continuous/Intermittent
-  { id: 'vj1240', category: 'CIJ', model: 'VJ1240', defaultWidthMm: 40.0, defaultHeightMm: 60.0, dpi: 200 },
-  { id: 'vj1280', category: 'CIJ', model: 'VJ1280', defaultWidthMm: 40.0, defaultHeightMm: 60.0, dpi: 200 },
-  { id: 'vj1550', category: 'CIJ', model: 'VJ1550', defaultWidthMm: 40.0, defaultHeightMm: 60.0, dpi: 200 },
-  { id: 'vj1560', category: 'CIJ', model: 'VJ1560', defaultWidthMm: 40.0, defaultHeightMm: 60.0, dpi: 200 },
-  { id: 'vj1580', category: 'CIJ', model: 'VJ1580', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1580_1620', category: 'CIJ', model: 'VJ1580 (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1580_plus', category: 'CIJ', model: 'VJ1580 +', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1580_plus_1620', category: 'CIJ', model: 'VJ1580 + (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1580c', category: 'CIJ', model: 'VJ1580 C', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1580c_1620', category: 'CIJ', model: 'VJ1580 C (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1650', category: 'CIJ', model: 'VJ1650', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1660', category: 'CIJ', model: 'VJ1660', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1650_uhs', category: 'CIJ', model: 'VJ1650 UHS', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1650_hr', category: 'CIJ', model: 'VJ1650 HR', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1860', category: 'CIJ', model: 'VJ1860', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1860_1620', category: 'CIJ', model: 'VJ1860 (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880', category: 'CIJ', model: 'VJ1880', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_plus', category: 'CIJ', model: 'VJ1880 +', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_plus_1620', category: 'CIJ', model: 'VJ1880 + (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_uhs', category: 'CIJ', model: 'VJ1880 UHS', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_uhs_1620', category: 'CIJ', model: 'VJ1880 UHS (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_hr', category: 'CIJ', model: 'VJ1880 HR', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj1880_hr_1620', category: 'CIJ', model: 'VJ1880 HR (1620 mode)', defaultWidthMm: 400.0, defaultHeightMm: 70.52, dpi: 200 },
-  { id: 'vj2120_basic', category: 'CIJ', model: 'VJ2120 (Basic Driver)', defaultWidthMm: 100.0, defaultHeightMm: 60.0, dpi: 200 },
-  { id: 'vj2120_full', category: 'CIJ', model: 'VJ2120 (Full Driver)', defaultWidthMm: 100.0, defaultHeightMm: 60.0, dpi: 200 },
+  // 3. CIJ Continuous Inkjet - Định dạng theo khung dot in phun (Mặc định 5-high: 84.67 x 2.12mm)
+  { id: 'vj1240', category: 'CIJ', model: 'VJ1240', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1280', category: 'CIJ', model: 'VJ1280', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1550', category: 'CIJ', model: 'VJ1550', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1560', category: 'CIJ', model: 'VJ1560', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580', category: 'CIJ', model: 'VJ1580', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580_1620', category: 'CIJ', model: 'VJ1580 (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580_plus', category: 'CIJ', model: 'VJ1580 +', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580_plus_1620', category: 'CIJ', model: 'VJ1580 + (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580c', category: 'CIJ', model: 'VJ1580 C', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1580c_1620', category: 'CIJ', model: 'VJ1580 C (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1650', category: 'CIJ', model: 'VJ1650', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1660', category: 'CIJ', model: 'VJ1660', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1650_uhs', category: 'CIJ', model: 'VJ1650 UHS', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1650_hr', category: 'CIJ', model: 'VJ1650 HR', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1860', category: 'CIJ', model: 'VJ1860', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1860_1620', category: 'CIJ', model: 'VJ1860 (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880', category: 'CIJ', model: 'VJ1880', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_plus', category: 'CIJ', model: 'VJ1880 +', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_plus_1620', category: 'CIJ', model: 'VJ1880 + (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_uhs', category: 'CIJ', model: 'VJ1880 UHS', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_uhs_1620', category: 'CIJ', model: 'VJ1880 UHS (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_hr', category: 'CIJ', model: 'VJ1880 HR', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
+  { id: 'vj1880_hr_1620', category: 'CIJ', model: 'VJ1880 HR (1620 mode)', defaultWidthMm: 84.67, defaultHeightMm: 2.12, dpi: 200 },
 
   // 4. TIJ Thermal Inkjet & Case
-  { id: 'vj6210_basic', category: 'TIJ', model: 'VJ6210 (Basic Driver)', defaultWidthMm: 32.0, defaultHeightMm: 40.0, dpi: 300 },
-  { id: 'vj6210_full', category: 'TIJ', model: 'VJ6210 (Full Driver)', defaultWidthMm: 32.0, defaultHeightMm: 40.0, dpi: 300 },
-  { id: 'vj6220_basic', category: 'TIJ', model: 'VJ6220 (Basic Driver)', defaultWidthMm: 53.0, defaultHeightMm: 75.0, dpi: 300 },
-  { id: 'vj6220_full', category: 'TIJ', model: 'VJ6220 (Full Driver)', defaultWidthMm: 53.0, defaultHeightMm: 75.0, dpi: 300 },
   { id: 'vj6250', category: 'TIJ', model: 'VJ6250', defaultWidthMm: 53.0, defaultHeightMm: 75.0, dpi: 300 },
-  { id: 'vj8510', category: 'TIJ', model: 'VJ8510', defaultWidthMm: 19.43, defaultHeightMm: 25.91, dpi: 600 },
-  { id: 'vj8520', category: 'TIJ', model: 'VJ8520', defaultWidthMm: 19.43, defaultHeightMm: 25.91, dpi: 600 },
-  { id: 'vj8610', category: 'TIJ', model: 'VJ8610', defaultWidthMm: 19.43, defaultHeightMm: 25.91, dpi: 600 },
-  { id: 'marsh1100', category: 'TIJ', model: 'Marsh 1100', defaultWidthMm: 50.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'marsh2100', category: 'TIJ', model: 'Marsh 2100', defaultWidthMm: 50.0, defaultHeightMm: 70.0, dpi: 180 },
-  { id: 'marsh3100', category: 'TIJ', model: 'Marsh 3100', defaultWidthMm: 50.0, defaultHeightMm: 70.0, dpi: 180 }
+  { id: 'vj8510', category: 'TIJ', model: 'VJ8510', defaultWidthMm: 149.99, defaultHeightMm: 12.70, dpi: 600 },
+  { id: 'vj8520', category: 'TIJ', model: 'VJ8520', defaultWidthMm: 149.99, defaultHeightMm: 12.70, dpi: 600 },
+  { id: 'vj8610', category: 'TIJ', model: 'VJ8610', defaultWidthMm: 149.99, defaultHeightMm: 12.70, dpi: 600 }
 ];
+
+export interface CijFormatProfile {
+  id: string;
+  name: string;
+  heightDots: number;
+  heightMm: number;
+  widthMm: number;
+}
+
+export const CIJ_FORMATS: CijFormatProfile[] = [
+  { id: '5-high', name: '5-high', heightDots: 5, heightMm: 2.12, widthMm: 84.67 },
+  { id: '7-high', name: '7-high', heightDots: 7, heightMm: 2.96, widthMm: 84.67 },
+  { id: '9-high', name: '9-high', heightDots: 9, heightMm: 3.81, widthMm: 84.67 },
+  { id: '12-high', name: '12-high', heightDots: 12, heightMm: 5.08, widthMm: 84.67 },
+  { id: '16-high', name: '16-high', heightDots: 16, heightMm: 6.77, widthMm: 84.67 },
+  { id: '20-high', name: '20-high', heightDots: 20, heightMm: 8.47, widthMm: 84.67 },
+  { id: '24-high', name: '24-high', heightDots: 24, heightMm: 10.16, widthMm: 84.67 },
+  { id: '25-high', name: '25-high', heightDots: 25, heightMm: 10.58, widthMm: 84.67 },
+  { id: '26-high', name: '26-high', heightDots: 26, heightMm: 11.01, widthMm: 84.67 },
+  { id: '34-high', name: '34-high', heightDots: 34, heightMm: 14.39, widthMm: 84.67 },
+  { id: '2x5 dedicated', name: '2x5 dedicated', heightDots: 10, heightMm: 4.23, widthMm: 84.67 },
+  { id: '2x7 dedicated', name: '2x7 dedicated', heightDots: 14, heightMm: 5.93, widthMm: 84.67 },
+  { id: '2x9 dedicated', name: '2x9 dedicated', heightDots: 18, heightMm: 7.62, widthMm: 84.67 },
+  { id: '3x5 dedicated', name: '3x5 dedicated', heightDots: 15, heightMm: 6.35, widthMm: 84.67 },
+  { id: '3x7 dedicated', name: '3x7 dedicated', heightDots: 21, heightMm: 8.89, widthMm: 84.67 }
+];
+
+export const TIJ_TEMPLATES = [
+  { id: '1h_single', label: 'One Head - One Single Head Image', heads: 1, defaultHeightMm: 12.70 },
+  { id: '2h_combined', label: 'Two Heads - One Combined Image', heads: 2, defaultHeightMm: 25.40 },
+  { id: '2h_diff', label: 'Two Heads - Two Different Images', heads: 2, defaultHeightMm: 12.70 },
+  { id: '2h_like1', label: 'Two Heads - All like Head 1', heads: 2, defaultHeightMm: 12.70 },
+  { id: '3h_combined', label: 'Three Heads - One Combined Image', heads: 3, defaultHeightMm: 38.10 },
+  { id: '3h_diff', label: 'Three Heads - Three Different Images', heads: 3, defaultHeightMm: 12.70 },
+  { id: '3h_like1', label: 'Three Heads - All like Head 1', heads: 3, defaultHeightMm: 12.70 },
+  { id: '4h_combined', label: 'Four Heads - One Combined Image', heads: 4, defaultHeightMm: 50.80 },
+  { id: '4h_diff', label: 'Four Heads - Four Different Images', heads: 4, defaultHeightMm: 12.70 },
+  { id: '4h_like1', label: 'Four Heads - All like Head 1', heads: 4, defaultHeightMm: 12.70 },
+  { id: '4h_like12', label: 'Four Heads - Heads 3 and 4 like Heads 1 and 2', heads: 4, defaultHeightMm: 12.70 }
+] as const;
+
+export function isTijMultiHeadCoder(modelOrCategory?: string): boolean {
+  if (!modelOrCategory) return false;
+  const m = modelOrCategory.toUpperCase();
+  return m.includes('8510') || m.includes('8520') || m.includes('8610');
+}
 
 export const ZOOM_LEVELS = [
   { label: '25%', value: 0.25 },

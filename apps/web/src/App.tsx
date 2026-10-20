@@ -10,6 +10,7 @@ import { DownloadModal } from './components/modals/DownloadModal';
 import { OptionsModal } from './components/modals/OptionsModal';
 import { FieldPropertiesModal } from './components/modals/FieldPropertiesModal';
 import { CoderProfile } from './lib/coderProfiles';
+import { generateNextFieldName } from './lib/fieldUtils';
 
 const INITIAL_DOC: CiffDocument = {
   version: '1.0',
@@ -162,7 +163,7 @@ export function App() {
     const duplicated: CiffField = {
       ...selectedField,
       id: `${selectedField.id}_copy_${Date.now().toString().slice(-4)}`,
-      name: `${selectedField.name}_Copy`,
+      name: generateNextFieldName(doc?.fields || []),
       xMm: Number((selectedField.xMm + 2.0).toFixed(2)),
       yMm: Number((selectedField.yMm + 2.0).toFixed(2))
     };
@@ -292,6 +293,8 @@ export function App() {
           snapToGrid={snapToGrid}
           onToggleSnap={() => setSnapToGrid(!snapToGrid)}
           hasDocument={!!doc}
+          coderModel={doc?.targetPrinter.model}
+          existingFields={doc?.fields || []}
         />
 
         {/* Center Orange Canvas Workspace with Millimeter Rulers */}
@@ -369,6 +372,7 @@ export function App() {
         onClose={() => setIsPropertiesOpen(false)}
         onSave={handleUpdateField}
         coderModel={doc?.targetPrinter.model}
+        existingFields={doc?.fields || []}
       />
     </div>
   );

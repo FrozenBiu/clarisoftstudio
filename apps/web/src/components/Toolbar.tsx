@@ -1,5 +1,8 @@
 import React from 'react';
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import { isCijCoder } from '../lib/coderProfiles';
+import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
+import { generateNextFieldName } from '../lib/fieldUtils';
 import { toast } from 'sonner';
 
 interface ToolbarProps {
@@ -9,6 +12,8 @@ interface ToolbarProps {
   snapToGrid: boolean;
   onToggleSnap: () => void;
   hasDocument?: boolean;
+  coderModel?: string;
+  existingFields?: CiffField[];
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -17,7 +22,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenProperties,
   snapToGrid,
   onToggleSnap,
-  hasDocument = true
+  hasDocument = true,
+  coderModel,
+  existingFields = []
 }) => {
   const guardAdd = (fn: () => void) => {
     if (!hasDocument) {
@@ -27,21 +34,48 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     fn();
   };
 
-  const addText = () => {
-    guardAdd(() => {
-      const f: TextField = {
-        id: `TXT_${Date.now().toString().slice(-4)}`,
-        name: 'DefaultText',
-        type: 'TEXT_FIXED',
+  const createTextParams = (content: string) => {
+    const isCij = isCijCoder(coderModel);
+    if (isCij) {
+      const fontName = '5 high International';
+      const bounds = calculateCijTextBounds(content, fontName);
+      return {
+        fontFace: fontName,
+        fontSizeDots: bounds.dots, // 5 dots chuẩn mực
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        xMm: 2.0,
+        yMm: 0.0,
+        bold: false
+      };
+    } else {
+      const pt = 11;
+      const bounds = calculateFieldTextBounds(content, 'Arial', pt, false, true);
+      return {
+        fontFace: 'Arial',
+        fontSizeDots: bounds.dots,
+        fontSizePt: pt,
+        pitch: pt,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
         xMm: 5.0,
         yMm: 5.0,
-        widthMm: 28.0,
-        heightMm: 6.0,
+        bold: true
+      };
+    }
+  };
+
+  const addText = () => {
+    guardAdd(() => {
+      const content = 'DefaultText';
+      const params = createTextParams(content);
+      const f: TextField = {
+        id: `TXT_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: 'TEXT_FIXED',
         rotation: 0,
-        fontFace: 'Arial',
-        fontSizeDots: 24, // increased font size dots by 2
-        bold: true,
-        content: 'DefaultText'
+        content,
+        ...params
       };
       onAddField(f);
     });
@@ -49,18 +83,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addTime = () => {
     guardAdd(() => {
+      const content = '{TIME}';
+      const params = createTextParams(content);
       const f: TextField = {
         id: `TIME_${Date.now().toString().slice(-4)}`,
-        name: 'Time00',
+        name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
-        xMm: 5.0,
-        yMm: 12.0,
-        widthMm: 22.0,
-        heightMm: 5.0,
         rotation: 0,
-        fontFace: 'Courier',
-        fontSizeDots: 22,
-        content: '{TIME}',
+        content,
+        ...params,
         variableConfig: {
           source: 'CLOCK',
           formatString: 'HH:NN:SS'
@@ -72,18 +103,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addDate = () => {
     guardAdd(() => {
+      const content = '18/10/2026';
+      const params = createTextParams(content);
       const f: TextField = {
         id: `DATE_${Date.now().toString().slice(-4)}`,
-        name: 'Date00',
+        name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
-        xMm: 5.0,
-        yMm: 18.0,
-        widthMm: 28.0,
-        heightMm: 5.0,
         rotation: 0,
-        fontFace: 'Courier',
-        fontSizeDots: 22,
-        content: '18/10/2026',
+        content,
+        ...params,
         variableConfig: {
           source: 'CLOCK',
           formatString: 'DD/MM/YYYY'
@@ -95,18 +123,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addCounter = () => {
     guardAdd(() => {
+      const content = '000001';
+      const params = createTextParams(content);
       const f: TextField = {
         id: `CNT_${Date.now().toString().slice(-4)}`,
-        name: 'Counter00',
+        name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
-        xMm: 5.0,
-        yMm: 24.0,
-        widthMm: 20.0,
-        heightMm: 5.0,
         rotation: 0,
-        fontFace: 'Arial',
-        fontSizeDots: 22,
-        content: '000001',
+        content,
+        ...params,
         variableConfig: {
           source: 'COUNTER',
           counterConfig: {
@@ -126,19 +151,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addPrice = () => {
     guardAdd(() => {
+      const content = '25,000 VND';
+      const params = createTextParams(content);
       const f: TextField = {
         id: `PRC_${Date.now().toString().slice(-4)}`,
-        name: 'Price00',
+        name: generateNextFieldName(existingFields),
         type: 'TEXT_FIXED',
-        xMm: 5.0,
-        yMm: 30.0,
-        widthMm: 24.0,
-        heightMm: 5.0,
         rotation: 0,
-        fontFace: 'Arial',
-        fontSizeDots: 24,
-        bold: true,
-        content: '25,000 VND'
+        content,
+        ...params
       };
       onAddField(f);
     });
@@ -148,7 +169,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     guardAdd(() => {
       const f: BarcodeField = {
         id: `BC_PRI_${Date.now().toString().slice(-4)}`,
-        name: 'PrimaryBarcode',
+        name: generateNextFieldName(existingFields),
         type: 'BARCODE',
         xMm: 5.0,
         yMm: 36.0,
@@ -170,7 +191,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     guardAdd(() => {
       const f: BarcodeField = {
         id: `BC_SEC_${Date.now().toString().slice(-4)}`,
-        name: 'SecondaryBarcode',
+        name: generateNextFieldName(existingFields),
         type: 'BARCODE',
         xMm: 5.0,
         yMm: 52.0,
@@ -192,7 +213,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     guardAdd(() => {
       const f: GraphicField = {
         id: `LOGO_${Date.now().toString().slice(-4)}`,
-        name: 'Logo00',
+        name: generateNextFieldName(existingFields),
         type: 'GRAPHIC',
         xMm: 5.0,
         yMm: 5.0,
@@ -211,7 +232,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     guardAdd(() => {
       const f: GraphicField = {
         id: `DRW_${Date.now().toString().slice(-4)}`,
-        name: 'Box00',
+        name: generateNextFieldName(existingFields),
         type: 'GRAPHIC',
         xMm: 2.0,
         yMm: 2.0,
@@ -229,7 +250,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     guardAdd(() => {
       const f: TextField = {
         id: `BLK_${Date.now().toString().slice(-4)}`,
-        name: 'TextBlock00',
+        name: generateNextFieldName(existingFields),
         type: 'TEXT_FIXED',
         xMm: 5.0,
         yMm: 5.0,

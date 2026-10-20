@@ -4,6 +4,9 @@ import {
   CoderProfile,
   isDataFlexCoder,
   isCijCoder,
+  isTijMultiHeadCoder,
+  TIJ_TEMPLATES,
+  CIJ_FORMATS,
 } from "../../lib/coderProfiles";
 
 interface SelectCoderModalProps {
@@ -40,12 +43,15 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
 }) => {
   const [selectedProfile, setSelectedProfile] = useState<CoderProfile>(() => {
     return (
-      CODER_CATALOG.find((c) => c.model === currentCoder) || CODER_CATALOG[8]
-    ); // DataFlex 6330(53mm) Continuous
+      CODER_CATALOG.find((c) => c.model === currentCoder) || CODER_CATALOG[0]
+    );
   });
   const [width, setWidth] = useState<number>(currentWidth);
   const [height, setHeight] = useState<number>(currentHeight);
   const [format, setFormat] = useState<string>("Default");
+  const [cijFormat, setCijFormat] = useState<string>("5-high");
+  const [usePredefinedFormats, setUsePredefinedFormats] = useState<boolean>(true);
+  const [tijTemplate, setTijTemplate] = useState<string>(TIJ_TEMPLATES[0].id);
   const [preferredMarkSet, setPreferredMarkSet] = useState<string>("Default");
   const [orientation, setOrientation] = useState<"Portrait" | "Landscape">(
     "Portrait",
@@ -88,8 +94,18 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
 
   const handleSelectOtherCoder = (profile: CoderProfile) => {
     setSelectedProfile(profile);
-    setWidth(profile.defaultWidthMm);
-    setHeight(profile.defaultHeightMm);
+    if (isTijMultiHeadCoder(profile.model)) {
+      setWidth(profile.defaultWidthMm || 149.99);
+      setTijTemplate(TIJ_TEMPLATES[0].id);
+      setHeight(TIJ_TEMPLATES[0].defaultHeightMm);
+    } else if (isCijCoder(profile.model)) {
+      setCijFormat(CIJ_FORMATS[0].id);
+      setWidth(CIJ_FORMATS[0].widthMm);
+      setHeight(CIJ_FORMATS[0].heightMm);
+    } else {
+      setWidth(profile.defaultWidthMm);
+      setHeight(profile.defaultHeightMm);
+    }
   };
 
   const handleOk = () => {
@@ -99,12 +115,12 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
 
   // Tách riêng các dòng DataFlex TTO và các dòng máy khác (Case Coders, CIJ, TIJ)
   const otherCoders = CODER_CATALOG.filter((c) => !isDataFlexCoder(c.model));
-  const isCijOrTij =
-    isCijCoder(selectedProfile.model) || selectedProfile.category === "TIJ";
+  const isCij = isCijCoder(selectedProfile.model);
+  const isTij = isTijMultiHeadCoder(selectedProfile.model);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[13px]">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[680px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
+      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[790px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">
@@ -280,68 +296,71 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
           </div>
 
           {/* Right: Format, Orientation & Size Inputs */}
-          <div className="w-[190px] h-full flex-shrink-0 flex flex-col justify-between">
-            <div className="space-y-2">
-              {/* Select format */}
-              <div>
-                <label className="text-[12px] font-medium text-slate-700 block mb-1">
-                  Select format
-                </label>
-                <select
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-[12px] text-slate-800 focus:outline-none"
-                >
-                  <option value="Default">Default</option>
-                  <option value="SHF60A Yb F50 D36">SHF60A Yb F50 D36</option>
-                  <option value="Compact">Compact</option>
-                </select>
-              </div>
-
-              {/* CIJ / TIJ Specific Settings (Preferred Mark Set & Drawing Orientation - Screenshot 3) */}
-              {isCijOrTij && (
-                <>
-                  <div>
-                    <label className="text-[12px] font-medium text-slate-700 block mb-1">
-                      Preferred Mark Set
-                    </label>
-                    <select
-                      value={preferredMarkSet}
-                      onChange={(e) => setPreferredMarkSet(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-[12px] text-slate-800 focus:outline-none"
-                    >
-                      <option value="Default">Default</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <span className="text-[12px] font-medium text-slate-700 block mb-1">
-                      Drawing Orientation
-                    </span>
-                    <div className="space-y-1 pl-1">
-                      <label className="flex items-center gap-1.5 text-[12px] text-slate-800 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="orientation"
-                          checked={orientation === "Portrait"}
-                          onChange={() => setOrientation("Portrait")}
-                          className="w-3.5 h-3.5 text-blue-600"
-                        />
-                        Portrait
-                      </label>
-                      <label className="flex items-center gap-1.5 text-[12px] text-slate-800 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="orientation"
-                          checked={orientation === "Landscape"}
-                          onChange={() => setOrientation("Landscape")}
-                          className="w-3.5 h-3.5 text-blue-600"
-                        />
-                        Landscape
-                      </label>
-                    </div>
-                  </div>
-                </>
+          <div className="w-[280px] h-full flex-shrink-0 flex flex-col justify-between">
+            <div className="space-y-2.5">
+              {/* Coder Format / Template Selector */}
+              {isTij ? (
+                <div>
+                  <label className="text-[12px] font-medium text-slate-700 block mb-1">
+                    Select template
+                  </label>
+                  <select
+                    value={tijTemplate}
+                    onChange={(e) => {
+                      const tplId = e.target.value;
+                      setTijTemplate(tplId);
+                      const tpl = TIJ_TEMPLATES.find((t) => t.id === tplId);
+                      if (tpl) {
+                        setHeight(tpl.defaultHeightMm);
+                      }
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-[12px] text-slate-800 focus:outline-none"
+                  >
+                    {TIJ_TEMPLATES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : isCij ? (
+                <div>
+                  <label className="text-[12px] font-medium text-slate-700 block mb-1">
+                    Select format
+                  </label>
+                  <select
+                    value={cijFormat}
+                    onChange={(e) => {
+                      const fmtId = e.target.value;
+                      setCijFormat(fmtId);
+                      const fmt = CIJ_FORMATS.find((f) => f.id === fmtId);
+                      if (fmt) {
+                        setWidth(fmt.widthMm);
+                        setHeight(fmt.heightMm);
+                      }
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-[12px] text-slate-800 focus:outline-none"
+                  >
+                    {CIJ_FORMATS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-[12px] font-medium text-slate-700 block mb-1">
+                    Select format
+                  </label>
+                  <select
+                    value="Default"
+                    disabled
+                    className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1.5 text-[12px] text-slate-700 cursor-not-allowed focus:outline-none"
+                  >
+                    <option value="Default">Default</option>
+                  </select>
+                </div>
               )}
 
               {/* Enter Image Width (mm) */}
@@ -367,10 +386,28 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
                   type="number"
                   step="0.01"
                   value={height}
+                  disabled={isCij && usePredefinedFormats}
                   onChange={(e) => setHeight(parseFloat(e.target.value) || 0)}
-                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-[12px] font-mono text-slate-800 focus:outline-none"
+                  className={`w-full border border-slate-300 rounded px-2.5 py-1 text-[12px] font-mono text-slate-800 focus:outline-none ${
+                    isCij && usePredefinedFormats ? 'bg-slate-100 cursor-not-allowed text-slate-600' : 'bg-white'
+                  }`}
                 />
               </div>
+
+              {/* CIJ Specific Predefined Formats Checkbox (Ảnh 2) */}
+              {isCij && (
+                <div className="pt-0.5">
+                  <label className="flex items-center gap-1.5 text-[12px] text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={usePredefinedFormats}
+                      onChange={(e) => setUsePredefinedFormats(e.target.checked)}
+                      className="w-3.5 h-3.5 text-blue-600 rounded"
+                    />
+                    Use Predefined Formats
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Dialog Actions (OK / Cancel) */}
