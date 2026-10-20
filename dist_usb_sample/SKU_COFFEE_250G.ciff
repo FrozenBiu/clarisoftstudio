@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ImageDesign Version="1.0">
+  <Header>
+    <GenericSettings>
+      <Units>HundredthsOfMM</Units>
+      <ErrorLeniency>0</ErrorLeniency>
+      <ClStVersionInfo>Version 4.510 SP20</ClStVersionInfo>
+    </GenericSettings>
+  </Header>
+  <SubImage Index="1">
+    <SubHeader>
+      <ImageWidth>5300</ImageWidth>
+      <ImageHeight>10000</ImageHeight>
+      <ImageRotation>0</ImageRotation>
+      <MaxImageWidth>5300</MaxImageWidth>
+      <MaxImageHeight>10000</MaxImageHeight>
+      <XRes>300</XRes>
+      <YRes>300</YRes>
+      <LastUpdated>2026-10-18T13:50:39.952Z</LastUpdated>
+    </SubHeader>
+    <Field FldType="Text" Name="TitleText" Id="FLD_TITLE">
+      <Origin>
+        <X>200</X>
+        <Y>200</Y>
+      </Origin>
+      <Orientation>0</Orientation>
+      <Inverse>0</Inverse>
+      <Data>
+        <DataType>Fixed</DataType>
+        <Fixed>CA PHE NGUYEN CHAT 250G</Fixed>
+      </Data>
+      <Text>
+        <Face>Arial</Face>
+        <Bold>1</Bold>
+        <Italic>0</Italic>
+        <TTSize>28</TTSize>
+        <BlkW>4800</BlkW>
+        <BlkH>600</BlkH>
+      </Text>
+    </Field>
+    <Field FldType="Text" Name="ExpDate" Id="FLD_EXPIRY">
+      <Origin>
+        <X>200</X>
+        <Y>1000</Y>
+      </Origin>
+      <Orientation>0</Orientation>
+      <Inverse>0</Inverse>
+      <Data>
+        <DataType>OffsetDate</DataType>
+        <OffsetDate>
+          <DefaultOffset>365</DefaultOffset>
+          <CurrentOffset>365</CurrentOffset>
+          <DateMask>DD/MM/YYYY</DateMask>
+          <Prompt>0</Prompt>
+          <ResetOnSel>0</ResetOnSel>
+          <CalcAtCoder>1</CalcAtCoder>
+        </OffsetDate>
+      </Data>
+      <Text>
+        <Face>Courier</Face>
+        <Bold>0</Bold>
+        <Italic>0</Italic>
+        <TTSize>22</TTSize>
+        <BlkW>2800</BlkW>
+        <BlkH>500</BlkH>
+      </Text>
+    </Field>
+    <Field FldType="Barcode" Name="Barcode128" Id="FLD_BARCODE">
+      <Origin>
+        <X>200</X>
+        <Y>1800</Y>
+      </Origin>
+      <Orientation>0</Orientation>
+      <Data>
+        <DataType>Fixed</DataType>
+        <Fixed>LOT20261018</Fixed>
+      </Data>
+      <Barcode>
+        <Symbology>Code128</Symbology>
+        <Mag>2</Mag>
+        <BcH>50</BcH>
+        <HR>1</HR>
+        <HRPos>Below</HRPos>
+      </Barcode>
+    </Field>
+  </SubImage>
+</ImageDesign>

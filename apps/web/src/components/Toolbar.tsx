@@ -1,0 +1,408 @@
+import React from 'react';
+import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import { toast } from 'sonner';
+
+interface ToolbarProps {
+  onAddField: (field: CiffField) => void;
+  selectedField: CiffField | null;
+  onOpenProperties: () => void;
+  snapToGrid: boolean;
+  onToggleSnap: () => void;
+  hasDocument?: boolean;
+}
+
+export const Toolbar: React.FC<ToolbarProps> = ({
+  onAddField,
+  selectedField,
+  onOpenProperties,
+  snapToGrid,
+  onToggleSnap,
+  hasDocument = true
+}) => {
+  const guardAdd = (fn: () => void) => {
+    if (!hasDocument) {
+      toast.info('Vui lòng tạo mới bản tin (Ctrl+N) hoặc mở bản tin trước.');
+      return;
+    }
+    fn();
+  };
+
+  const addText = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `TXT_${Date.now().toString().slice(-4)}`,
+        name: 'DefaultText',
+        type: 'TEXT_FIXED',
+        xMm: 5.0,
+        yMm: 5.0,
+        widthMm: 28.0,
+        heightMm: 6.0,
+        rotation: 0,
+        fontFace: 'Arial',
+        fontSizeDots: 24, // increased font size dots by 2
+        bold: true,
+        content: 'DefaultText'
+      };
+      onAddField(f);
+    });
+  };
+
+  const addTime = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `TIME_${Date.now().toString().slice(-4)}`,
+        name: 'Time00',
+        type: 'TEXT_VARIABLE',
+        xMm: 5.0,
+        yMm: 12.0,
+        widthMm: 22.0,
+        heightMm: 5.0,
+        rotation: 0,
+        fontFace: 'Courier',
+        fontSizeDots: 22,
+        content: '{TIME}',
+        variableConfig: {
+          source: 'CLOCK',
+          formatString: 'HH:NN:SS'
+        }
+      };
+      onAddField(f);
+    });
+  };
+
+  const addDate = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `DATE_${Date.now().toString().slice(-4)}`,
+        name: 'Date00',
+        type: 'TEXT_VARIABLE',
+        xMm: 5.0,
+        yMm: 18.0,
+        widthMm: 28.0,
+        heightMm: 5.0,
+        rotation: 0,
+        fontFace: 'Courier',
+        fontSizeDots: 22,
+        content: '18/10/2026',
+        variableConfig: {
+          source: 'CLOCK',
+          formatString: 'DD/MM/YYYY'
+        }
+      };
+      onAddField(f);
+    });
+  };
+
+  const addCounter = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `CNT_${Date.now().toString().slice(-4)}`,
+        name: 'Counter00',
+        type: 'TEXT_VARIABLE',
+        xMm: 5.0,
+        yMm: 24.0,
+        widthMm: 20.0,
+        heightMm: 5.0,
+        rotation: 0,
+        fontFace: 'Arial',
+        fontSizeDots: 22,
+        content: '000001',
+        variableConfig: {
+          source: 'COUNTER',
+          counterConfig: {
+            startVal: 1,
+            endVal: 999999,
+            stepSize: 1,
+            currVal: 1,
+            padChar: '0',
+            padLength: 6,
+            rollover: true
+          }
+        }
+      };
+      onAddField(f);
+    });
+  };
+
+  const addPrice = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `PRC_${Date.now().toString().slice(-4)}`,
+        name: 'Price00',
+        type: 'TEXT_FIXED',
+        xMm: 5.0,
+        yMm: 30.0,
+        widthMm: 24.0,
+        heightMm: 5.0,
+        rotation: 0,
+        fontFace: 'Arial',
+        fontSizeDots: 24,
+        bold: true,
+        content: '25,000 VND'
+      };
+      onAddField(f);
+    });
+  };
+
+  const addPrimaryBarcode = () => {
+    guardAdd(() => {
+      const f: BarcodeField = {
+        id: `BC_PRI_${Date.now().toString().slice(-4)}`,
+        name: 'PrimaryBarcode',
+        type: 'BARCODE',
+        xMm: 5.0,
+        yMm: 36.0,
+        widthMm: 38.0,
+        heightMm: 14.0,
+        rotation: 0,
+        symbology: 'EAN13',
+        mag: 2,
+        barHeightDots: 55,
+        humanReadable: true,
+        humanReadablePos: 'BELOW',
+        dataContent: '8934567890128'
+      };
+      onAddField(f);
+    });
+  };
+
+  const addSecondaryBarcode = () => {
+    guardAdd(() => {
+      const f: BarcodeField = {
+        id: `BC_SEC_${Date.now().toString().slice(-4)}`,
+        name: 'SecondaryBarcode',
+        type: 'BARCODE',
+        xMm: 5.0,
+        yMm: 52.0,
+        widthMm: 35.0,
+        heightMm: 12.0,
+        rotation: 0,
+        symbology: 'Code128',
+        mag: 2,
+        barHeightDots: 45,
+        humanReadable: true,
+        humanReadablePos: 'BELOW',
+        dataContent: 'LOT20261018'
+      };
+      onAddField(f);
+    });
+  };
+
+  const addLogo = () => {
+    guardAdd(() => {
+      const f: GraphicField = {
+        id: `LOGO_${Date.now().toString().slice(-4)}`,
+        name: 'Logo00',
+        type: 'GRAPHIC',
+        xMm: 5.0,
+        yMm: 5.0,
+        widthMm: 16.0,
+        heightMm: 16.0,
+        rotation: 0,
+        shape: 'OUTLINE_BOX',
+        lineWidthDots: 2
+      };
+      onAddField(f);
+      toast.info('Đã thêm vùng chứa Logo đồ hoạ bitmap');
+    });
+  };
+
+  const addDrawing = () => {
+    guardAdd(() => {
+      const f: GraphicField = {
+        id: `DRW_${Date.now().toString().slice(-4)}`,
+        name: 'Box00',
+        type: 'GRAPHIC',
+        xMm: 2.0,
+        yMm: 2.0,
+        widthMm: 48.0,
+        heightMm: 40.0,
+        rotation: 0,
+        shape: 'OUTLINE_BOX',
+        lineWidthDots: 2
+      };
+      onAddField(f);
+    });
+  };
+
+  const addTextBlock = () => {
+    guardAdd(() => {
+      const f: TextField = {
+        id: `BLK_${Date.now().toString().slice(-4)}`,
+        name: 'TextBlock00',
+        type: 'TEXT_FIXED',
+        xMm: 5.0,
+        yMm: 5.0,
+        widthMm: 45.0,
+        heightMm: 15.0,
+        rotation: 0,
+        fontFace: 'Arial',
+        fontSizeDots: 18,
+        content: 'Dong 1: Hang san xuat\nDong 2: Tieu chuan ISO 9001'
+      };
+      onAddField(f);
+    });
+  };
+
+  return (
+    <aside className="w-[110px] bg-[#646870] flex flex-col border-r border-slate-700 select-none shadow-md z-20 flex-shrink-0">
+      {/* Toolbox Header matching screenshots */}
+      <div className="bg-gradient-to-b from-[#e8ebee] to-[#cfd4d9] border-b border-[#9ba1a6] px-1 py-1 text-center shadow-sm">
+        <span className="font-bold text-[12px] text-slate-800 tracking-tight">CLARiSOFT Toolbox</span>
+      </div>
+
+      {/* Buttons List */}
+      <div className="flex-1 overflow-y-auto p-1.5 flex flex-col items-center gap-1.5">
+        {/* 1. Text */}
+        <button
+          onClick={addText}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Text (ABC)"
+        >
+          <span className="font-serif font-black text-[22px] tracking-tighter leading-none text-white group-hover:scale-105 transition-transform drop-shadow">
+            A<span className="text-[17px]">B</span>C
+          </span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Text</span>
+        </button>
+
+        {/* 2. Time */}
+        <button
+          onClick={addTime}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Time (Clock)"
+        >
+          <div className="w-6 h-6 rounded-full border-2 border-red-500 bg-white flex items-center justify-center relative shadow-sm group-hover:scale-105 transition-transform">
+            <div className="w-1.5 h-1.5 rounded-full bg-slate-900 absolute" />
+            <div className="w-0.5 h-2 bg-slate-900 absolute -top-0.5" />
+            <div className="w-2 h-0.5 bg-slate-900 absolute -right-0.5" />
+          </div>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Time</span>
+        </button>
+
+        {/* 3. Date */}
+        <button
+          onClick={addDate}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Date (Calendar)"
+        >
+          <div className="w-6 h-6 bg-white border border-slate-600 rounded flex flex-col overflow-hidden shadow-sm group-hover:scale-105 transition-transform">
+            <div className="h-2 bg-emerald-600 w-full" />
+            <div className="flex-1 flex items-center justify-center font-bold text-[9px] text-slate-800">
+              18
+            </div>
+          </div>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Date</span>
+        </button>
+
+        {/* 4. Counter */}
+        <button
+          onClick={addCounter}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Counter (1 2 3)"
+        >
+          <div className="font-mono font-black text-[18px] leading-none text-white tracking-tighter group-hover:scale-105 transition-transform">
+            1<sup className="text-[12px]">2</sup>3
+          </div>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Counter</span>
+        </button>
+
+        {/* 5. Price */}
+        <button
+          onClick={addPrice}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Price (£ € $)"
+        >
+          <div className="font-bold text-[14px] leading-none text-amber-300 tracking-tight group-hover:scale-105 transition-transform">
+            £ € $
+          </div>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Price</span>
+        </button>
+
+        {/* 6. Secondary Barcode */}
+        <button
+          onClick={addSecondaryBarcode}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Secondary Barcode"
+        >
+          <div className="flex gap-0.5 items-end h-5 w-6 bg-white p-0.5 rounded shadow-sm group-hover:scale-105 transition-transform">
+            <div className="w-0.5 h-full bg-slate-900" />
+            <div className="w-1 h-3 bg-slate-900" />
+            <div className="w-0.5 h-full bg-slate-900" />
+            <div className="w-0.5 h-2 bg-slate-900" />
+            <div className="w-1 h-full bg-slate-900" />
+          </div>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Sec Barcode</span>
+        </button>
+
+        {/* 7. Primary Barcode */}
+        <button
+          onClick={addPrimaryBarcode}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Primary Barcode"
+        >
+          <div className="flex gap-0.5 items-end h-5 w-6 bg-white p-0.5 rounded shadow-sm border border-blue-500 group-hover:scale-105 transition-transform">
+            <div className="w-0.5 h-full bg-blue-700" />
+            <div className="w-1 h-3.5 bg-blue-700" />
+            <div className="w-0.5 h-full bg-blue-700" />
+            <div className="w-0.5 h-2.5 bg-blue-700" />
+            <div className="w-1 h-full bg-blue-700" />
+          </div>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Prim Barcode</span>
+        </button>
+
+        {/* 8. Logo */}
+        <button
+          onClick={addLogo}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Logo / Image"
+        >
+          <div className="w-6 h-5 bg-yellow-200 border border-slate-700 rounded flex items-center justify-center relative overflow-hidden group-hover:scale-105 transition-transform">
+            <div className="w-2.5 h-2.5 rounded-full bg-amber-500 absolute top-0.5 left-1" />
+            <div className="w-4 h-3 bg-emerald-700 rotate-45 absolute -bottom-1 -right-1" />
+          </div>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Logo</span>
+        </button>
+
+        {/* 9. Drawing */}
+        <button
+          onClick={addDrawing}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Drawing / Box"
+        >
+          <div className="w-6 h-5 border-2 border-blue-400 bg-red-500/80 rounded-sm group-hover:scale-105 transition-transform" />
+          <span className="text-[11px] font-medium text-slate-200 mt-1">Drawing</span>
+        </button>
+
+        {/* 10. Text Block */}
+        <button
+          onClick={addTextBlock}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Text Block"
+        >
+          <div className="w-6 h-5 bg-white border border-slate-600 rounded p-0.5 flex flex-col gap-0.5 group-hover:scale-105 transition-transform">
+            <div className="w-full h-0.5 bg-slate-700" />
+            <div className="w-3/4 h-0.5 bg-slate-700" />
+            <div className="w-full h-0.5 bg-slate-700" />
+          </div>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Text Block</span>
+        </button>
+
+        {/* 11. Rich Text Block */}
+        <button
+          onClick={addTextBlock}
+          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          title="Rich Text Block"
+        >
+          <div className="w-6 h-5 bg-white border border-slate-600 rounded p-0.5 flex items-center justify-between group-hover:scale-105 transition-transform">
+            <span className="font-bold text-[8px] text-blue-700 leading-none">RT</span>
+            <div className="flex flex-col gap-0.5 flex-1 ml-0.5">
+              <div className="w-full h-0.5 bg-slate-700" />
+              <div className="w-2/3 h-0.5 bg-slate-700" />
+            </div>
+          </div>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Rich Text</span>
+        </button>
+      </div>
+    </aside>
+  );
+};

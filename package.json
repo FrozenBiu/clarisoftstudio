@@ -1,0 +1,21 @@
+{
+  "name": "claritysoft-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Next-Gen CLARiSOFT Industrial Message Designer & USB Exporter",
+  "scripts": {
+    "build": "pnpm --filter ./packages/* --filter ./apps/* build",
+    "test": "pnpm --filter ./packages/* test",
+    "dev": "pnpm --filter web dev",
+    "electron": "pnpm --filter web electron:dev",
+    "electron:start": "pnpm --filter web electron:start"
+  },
+  "keywords": [
+    "clarisoft",
+    "ciff",
+    "videojet",
+    "label-designer"
+  ],
+  "author": "",
+  "license": "MIT"
+}

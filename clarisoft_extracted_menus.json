@@ -1,0 +1,952 @@
+﻿[
+    {
+        "ResourceId":  "#128",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "\u0026File",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  57600,
+                                               "Text":  "\u0026New\tCtrl+N",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57601,
+                                               "Text":  "\u0026Open...\tCtrl+O",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57603,
+                                               "Text":  "\u0026Save\tCtrl+S",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57604,
+                                               "Text":  "Save \u0026As...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32845,
+                                               "Text":  "\u0026User Level...\tCtrl+U",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32781,
+                                               "Text":  "\u0026Date Calculations...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32841,
+                                               "Text":  "Data Sources...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32787,
+                                               "Text":  "Select \u0026Coder...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32779,
+                                               "Text":  "P\u0026roperties...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32808,
+                                               "Text":  "Print Pre\u0026view",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32871,
+                                               "Text":  "Sub Image",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32893,
+                                               "Text":  "Stitched Sub Image",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57607,
+                                               "Text":  "\u0026Print",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32820,
+                                               "Text":  "\u0026Job Download",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "Recent \u0026Files",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57665,
+                                               "Text":  "E\u0026xit",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      },
+                      {
+                          "Id":  0,
+                          "Text":  "\u0026Edit",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  32852,
+                                               "Text":  "\u0026Undo\tCtrl+Z",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32853,
+                                               "Text":  "\u0026Redo\tCtrl+Y",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57635,
+                                               "Text":  "Cu\u0026t\tCtrl+X",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57634,
+                                               "Text":  "\u0026Copy\tCtrl+C",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57637,
+                                               "Text":  "\u0026Paste\tCtrl+V",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57632,
+                                               "Text":  "\u0026Delete\tDel",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32892,
+                                               "Text":  "\u0026Mark Sets",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      },
+                      {
+                          "Id":  0,
+                          "Text":  "\u0026View",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  59392,
+                                               "Text":  "\u0026Toolbar",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  59393,
+                                               "Text":  "\u0026Status Bar",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32880,
+                                               "Text":  "\u0026Format Viewer",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32869,
+                                               "Text":  "\u0026Database Viewer",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32775,
+                                               "Text":  "Zoom \u0026In",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32776,
+                                               "Text":  "Zoom \u0026Out",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      },
+                      {
+                          "Id":  0,
+                          "Text":  "\u0026Tools",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Alignment",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Rotation",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32840,
+                                               "Text":  "\u0026Field Order",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32883,
+                                               "Text":  "Select \u0026Language...\tCtrl+I",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32793,
+                                               "Text":  "\u0026Options...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32887,
+                                               "Text":  "Start of \u0026Day\tCtrl+D",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      },
+                      {
+                          "Id":  0,
+                          "Text":  "\u0026Help",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  32792,
+                                               "Text":  "\u0026Contents",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32839,
+                                               "Text":  "License...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32846,
+                                               "Text":  "Upgrade...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32847,
+                                               "Text":  "Purchase...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57664,
+                                               "Text":  "\u0026About CLARiSOFT...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#202",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "Field",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  57634,
+                                               "Text":  "\u0026Copy",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57635,
+                                               "Text":  "C\u0026ut",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57637,
+                                               "Text":  "\u0026Paste",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57632,
+                                               "Text":  "\u0026Delete",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Alignment",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Rotation",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32786,
+                                               "Text":  "\u0026Font",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32780,
+                                               "Text":  "\u0026Properties...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32826,
+                                               "Text":  "Problem Details",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#203",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "Image",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  57637,
+                                               "Text":  "\u0026Paste",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32781,
+                                               "Text":  "Date Calculations...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32841,
+                                               "Text":  "Data Sources...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32787,
+                                               "Text":  "Coder...",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32779,
+                                               "Text":  "Properties",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32827,
+                                               "Text":  "Problem Details",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#211",
+        "Items":  [
+                      {
+                          "Id":  65535,
+                          "Text":  "Toolbox",
+                          "IsPopup":  false,
+                          "SubItems":  [
+
+                                       ]
+                      },
+                      {
+                          "Id":  0,
+                          "Text":  "Extras - Not to be used",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  32784,
+                                               "Text":  "Remove",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32785,
+                                               "Text":  "Rename",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32782,
+                                               "Text":  "Large Icons",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32783,
+                                               "Text":  "Small Icons",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#224",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "Menu",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  32768,
+                                               "Text":  "\u0026Copy\tCtrl+C",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32769,
+                                               "Text":  "C\u0026ut\tCtrl+X",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32770,
+                                               "Text":  "\u0026Paste\tCtrl+V",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32771,
+                                               "Text":  "\u0026Delete\tDEL",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#234",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "Field",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  57634,
+                                               "Text":  "\u0026Copy",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57635,
+                                               "Text":  "Cut",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57632,
+                                               "Text":  "Delete",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Alignment",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Rotation",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32780,
+                                               "Text":  "Properties",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32826,
+                                               "Text":  "Problem Details",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#235",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "Field",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  57634,
+                                               "Text":  "\u0026Copy",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57635,
+                                               "Text":  "Cut",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  57632,
+                                               "Text":  "Delete",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Alignment",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "\u0026Rotation",
+                                               "IsPopup":  true,
+                                               "SubItems":  [
+                                                                "MenuParser+MenuItem",
+                                                                "MenuParser+MenuItem"
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32786,
+                                               "Text":  "\u0026Font",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32780,
+                                               "Text":  "Properties",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  0,
+                                               "Text":  "",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           },
+                                           {
+                                               "Id":  32826,
+                                               "Text":  "Problem Details",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    },
+    {
+        "ResourceId":  "#298",
+        "Items":  [
+                      {
+                          "Id":  0,
+                          "Text":  "DBView",
+                          "IsPopup":  true,
+                          "SubItems":  [
+                                           {
+                                               "Id":  32864,
+                                               "Text":  "Next",
+                                               "IsPopup":  false,
+                                               "SubItems":  [
+
+                                                            ]
+                                           }
+                                       ]
+                      }
+                  ]
+    }
+]

@@ -1,0 +1,99 @@
+/**
+ * Videojet / CLARiSOFT CIFF Data Types
+ */
+
+export type FieldRotation = 0 | 90 | 180 | 270;
+
+export type MeasurementUnits = 'HundredthsOfMM' | 'Dots';
+
+export type BarcodeSymbology =
+  | 'Code128'
+  | 'Code39'
+  | 'EAN13'
+  | 'EAN8'
+  | 'UPCA'
+  | 'UPCE'
+  | 'ITF'
+  | 'EAN128'
+  | 'DataMatrix'
+  | 'QR'
+  | 'PDF417'
+  | 'RSS14';
+
+export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT';
+
+export interface BaseField {
+  id: string;
+  name: string;
+  xMm: number; // Tọa độ X tính theo mm
+  yMm: number; // Tọa độ Y tính theo mm
+  widthMm: number;
+  heightMm: number;
+  rotation: FieldRotation;
+  inverse?: boolean;
+}
+
+export interface TextField extends BaseField {
+  type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
+  fontFace: string; // e.g. "Arial", "Courier", "Swiss 721"
+  fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm)
+  bold?: boolean;
+  italic?: boolean;
+  content: string; // Nội dung tĩnh hoặc chuỗi định dạng
+  variableConfig?: {
+    source: VariableSource;
+    formatString?: string; // e.g. "DD/MM/YYYY" hoặc "HH:NN:SS" hoặc "JJJ"
+    offsetDays?: number; // Số ngày bù cộng dồn cho hạn dùng
+    counterConfig?: {
+      startVal: number;
+      endVal: number;
+      stepSize: number;
+      currVal: number;
+      padChar: string;
+      padLength: number;
+      rollover?: boolean;
+    };
+    userInputPrompt?: string;
+  };
+}
+
+export interface BarcodeField extends BaseField {
+  type: 'BARCODE';
+  symbology: BarcodeSymbology;
+  mag: number; // Độ dày nét module (magnification / dots)
+  barHeightDots: number;
+  humanReadable: boolean;
+  humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
+  dataContent: string;
+}
+
+export interface GraphicField extends BaseField {
+  type: 'GRAPHIC';
+  shape: 'LINE' | 'OUTLINE_BOX' | 'FILLED_BOX' | 'OUTLINE_ELLIPSE' | 'FILLED_ELLIPSE' | 'BITMAP';
+  lineWidthDots?: number;
+  bitmapBase64?: string;
+}
+
+export type CiffField = TextField | BarcodeField | GraphicField;
+
+export interface CiffDocument {
+  version: string;
+  header: {
+    units: MeasurementUnits;
+    versionInfo: string;
+    lastDownloaded?: string;
+  };
+  targetPrinter: {
+    model: string;
+    dpi: 180 | 200 | 300 | 600;
+    printheadWidthMm: number;
+    printheadHeightMm: number;
+  };
+  jobMetadata: {
+    jobCode: string;
+    description: string;
+    useByOffsetDays?: number;
+    sellByOffsetDays?: number;
+  };
+  fields: CiffField[];
+}
