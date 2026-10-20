@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import { isCijCoder } from '../../lib/coderProfiles';
 import { toast } from 'sonner';
 
 interface FieldPropertiesModalProps {
@@ -7,13 +8,15 @@ interface FieldPropertiesModalProps {
   field: CiffField | null;
   onClose: () => void;
   onSave: (updated: CiffField) => void;
+  coderModel?: string;
 }
 
 export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   isOpen,
   field,
   onClose,
-  onSave
+  onSave,
+  coderModel
 }) => {
   const [activeTab, setActiveTab] = useState<'text' | 'font' | 'general' | 'barcode'>('text');
   const [draftField, setDraftField] = useState<CiffField | null>(null);
@@ -227,12 +230,18 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
             </div>
           )}
 
-          {/* FONT TAB (Screenshot 7_2) */}
+          {/* FONT TAB (Screenshot 7_2 & Screenshot 4) */}
           {activeTab === 'font' && isText && (
             <div className="space-y-4">
               <div>
                 <span className="text-slate-600 text-xs block mb-1">Preview</span>
-                <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[16px] text-slate-800 rounded min-h-[40px] flex items-center justify-center">
+                <div
+                  style={{
+                    fontFamily: (draftField as TextField).fontFace || 'Arial',
+                    fontWeight: (draftField as TextField).bold ? 'bold' : 'normal'
+                  }}
+                  className="w-full bg-slate-100 border border-slate-300 p-2 text-[20px] text-slate-800 rounded min-h-[44px] flex items-center justify-center font-sans tracking-wide"
+                >
                   AaBbCc
                 </div>
               </div>
@@ -241,33 +250,74 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                 <div>
                   <span className="text-slate-600 text-xs block mb-1">Font Name</span>
                   <select
-                    value={(draftField as TextField).fontFace || 'Arial'}
+                    value={(draftField as TextField).fontFace || (isCijCoder(coderModel) ? 'Videojet Matrix 7x5' : 'Arial')}
                     onChange={e => setDraftField({ ...draftField, fontFace: e.target.value } as TextField)}
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
                   >
-                    <option value="Arial">Arial</option>
-                    <option value="Courier">Courier</option>
-                    <option value="Swiss 721">Swiss 721</option>
-                    <option value="Videojet Matrix 5x5">Matrix 5x5</option>
-                    <option value="Videojet Matrix 7x5">Matrix 7x5</option>
-                    <option value="Videojet Matrix 16x10">Matrix 16x10</option>
+                    {isCijCoder(coderModel) ? (
+                      <>
+                        <option value="Videojet Matrix 5x5">Matrix 5x5</option>
+                        <option value="Videojet Matrix 7x5">Matrix 7x5</option>
+                        <option value="Videojet Matrix 9x7">Matrix 9x7</option>
+                        <option value="Videojet Matrix 12x10">Matrix 12x10</option>
+                        <option value="Videojet Matrix 16x10">Matrix 16x10</option>
+                        <option value="Videojet Matrix 24x16">Matrix 24x16</option>
+                        <option value="Videojet Matrix 32x24">Matrix 32x24</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="Arial">Arial</option>
+                        <option value="Courier">Courier</option>
+                        <option value="Swiss 721">Swiss 721</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
-                <div>
-                  <span className="text-slate-600 text-xs block mb-1">Font Size (Dots)</span>
-                  <input
-                    type="number"
-                    value={(draftField as TextField).fontSizeDots || 20}
-                    onChange={e =>
-                      setDraftField({
-                        ...draftField,
-                        fontSizeDots: parseInt(e.target.value) || 20
-                      } as TextField)
-                    }
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
-                  />
-                </div>
+                {isCijCoder(coderModel) ? (
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">Font Size (Dots)</span>
+                    <select
+                      value={(draftField as TextField).fontSizeDots || 7}
+                      onChange={e =>
+                        setDraftField({
+                          ...draftField,
+                          fontSizeDots: parseInt(e.target.value) || 7
+                        } as TextField)
+                      }
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
+                    >
+                      <option value={5}>5 Dots (Micro)</option>
+                      <option value={7}>7 Dots (1 dòng chuẩn)</option>
+                      <option value={9}>9 Dots</option>
+                      <option value={12}>12 Dots</option>
+                      <option value={16}>16 Dots (2 dòng)</option>
+                      <option value={24}>24 Dots</option>
+                      <option value={32}>32 Dots (4 dòng)</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">Font Size</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min="4"
+                      max="144"
+                      value={(draftField as TextField).fontSizePt || (draftField as TextField).pitch || 11}
+                      onChange={e => {
+                        const pt = parseFloat(e.target.value) || 11;
+                        setDraftField({
+                          ...draftField,
+                          fontSizePt: pt,
+                          pitch: pt
+                        } as TextField);
+                      }}
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -301,14 +351,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <div className="space-y-1.5 pl-2">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
+                  <label className={`flex items-center gap-1.5 cursor-pointer text-xs ${isCijCoder(coderModel) ? 'text-slate-400' : 'text-slate-700'}`}>
                     <input
                       type="checkbox"
-                      checked={(draftField as TextField).bold}
+                      disabled={isCijCoder(coderModel)}
+                      checked={!isCijCoder(coderModel) && (draftField as TextField).bold}
                       onChange={e => setDraftField({ ...draftField, bold: e.target.checked } as TextField)}
                       className="w-3.5 h-3.5 text-blue-600 rounded"
                     />
-                    Bold
+                    Bold {isCijCoder(coderModel) && <span className="text-[11px] text-slate-400">(Không áp dụng cho máy CIJ)</span>}
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
                     <input type="checkbox" className="w-3.5 h-3.5 text-blue-600 rounded" />

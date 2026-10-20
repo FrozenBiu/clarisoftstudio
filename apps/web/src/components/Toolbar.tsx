@@ -252,11 +252,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       </div>
 
       {/* Buttons List */}
-      <div className="flex-1 overflow-y-auto p-1.5 flex flex-col items-center gap-1.5">
+      <div className={`flex-1 overflow-y-auto p-1.5 flex flex-col items-center gap-1.5 ${
+        !hasDocument ? 'opacity-30 pointer-events-none grayscale select-none' : ''
+      }`}>
         {/* 1. Text */}
         <button
           onClick={addText}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Text (ABC)"
         >
           <span className="font-serif font-black text-[22px] tracking-tighter leading-none text-white group-hover:scale-105 transition-transform drop-shadow">
@@ -268,7 +273,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 2. Time */}
         <button
           onClick={addTime}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Time (Clock)"
         >
           <div className="w-6 h-6 rounded-full border-2 border-red-500 bg-white flex items-center justify-center relative shadow-sm group-hover:scale-105 transition-transform">
@@ -282,7 +290,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 3. Date */}
         <button
           onClick={addDate}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Date (Calendar)"
         >
           <div className="w-6 h-6 bg-white border border-slate-600 rounded flex flex-col overflow-hidden shadow-sm group-hover:scale-105 transition-transform">
@@ -297,7 +308,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 4. Counter */}
         <button
           onClick={addCounter}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Counter (1 2 3)"
         >
           <div className="font-mono font-black text-[18px] leading-none text-white tracking-tighter group-hover:scale-105 transition-transform">
@@ -309,7 +323,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 5. Price */}
         <button
           onClick={addPrice}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Price (£ € $)"
         >
           <div className="font-bold text-[14px] leading-none text-amber-300 tracking-tight group-hover:scale-105 transition-transform">
@@ -321,7 +338,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 6. Secondary Barcode */}
         <button
           onClick={addSecondaryBarcode}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Secondary Barcode"
         >
           <div className="flex gap-0.5 items-end h-5 w-6 bg-white p-0.5 rounded shadow-sm group-hover:scale-105 transition-transform">
@@ -337,7 +357,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 7. Primary Barcode */}
         <button
           onClick={addPrimaryBarcode}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Primary Barcode"
         >
           <div className="flex gap-0.5 items-end h-5 w-6 bg-white p-0.5 rounded shadow-sm border border-blue-500 group-hover:scale-105 transition-transform">
@@ -353,7 +376,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 8. Logo */}
         <button
           onClick={addLogo}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Logo / Image"
         >
           <div className="w-6 h-5 bg-yellow-200 border border-slate-700 rounded flex items-center justify-center relative overflow-hidden group-hover:scale-105 transition-transform">
@@ -366,7 +392,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 9. Drawing */}
         <button
           onClick={addDrawing}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Drawing / Box"
         >
           <div className="w-6 h-5 border-2 border-blue-400 bg-red-500/80 rounded-sm group-hover:scale-105 transition-transform" />
@@ -376,7 +405,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 10. Text Block */}
         <button
           onClick={addTextBlock}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Text Block"
         >
           <div className="w-6 h-5 bg-white border border-slate-600 rounded p-0.5 flex flex-col gap-0.5 group-hover:scale-105 transition-transform">
@@ -390,7 +422,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         {/* 11. Rich Text Block */}
         <button
           onClick={addTextBlock}
-          className="w-full h-[62px] flex flex-col items-center justify-center rounded bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border border-[#3b3f46] shadow transition-colors group"
+          disabled={!hasDocument}
+          className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
+            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+          }`}
           title="Rich Text Block"
         >
           <div className="w-6 h-5 bg-white border border-slate-600 rounded p-0.5 flex items-center justify-between group-hover:scale-105 transition-transform">

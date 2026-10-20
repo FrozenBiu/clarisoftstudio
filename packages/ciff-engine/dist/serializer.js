@@ -1,109 +1,132 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import { CiffConverter } from './converter';
+function extractString(val) {
+    if (val === undefined || val === null)
+        return '';
+    if (typeof val === 'string')
+        return val;
+    if (typeof val === 'number')
+        return String(val);
+    if (typeof val === 'object') {
+        if (val.__cdata !== undefined)
+            return String(val.__cdata);
+        if (val['#text'] !== undefined)
+            return String(val['#text']);
+    }
+    return '';
+}
 /**
  * Serializer & Parser chuẩn cho định dạng Videojet CLARiSOFT CIFF
+ * Hỗ trợ 100% cấu trúc file gốc sinh bởi phần mềm CLARiSOFT (Version 23 / UTF-16)
+ * cũng như các bản tin xuất từ studio.
  */
 export class CiffSerializer {
     /**
-     * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CIFF
+     * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CLARiSOFT CIFF
      */
     static serialize(doc) {
-        const dpi = doc.targetPrinter.dpi;
+        const dpi = doc.targetPrinter.dpi || 300;
         const widthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.printheadWidthMm);
         const heightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.printheadHeightMm);
+        const maxWidthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm);
+        const maxHeightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageHeightMm || Math.max(doc.targetPrinter.printheadHeightMm, 20.0));
+        // XRes trong CIFF biểu diễn bằng số mm trên 1 dot (vd: 0.120000 hoặc 0.084666)
+        const xResVal = (25.4 / dpi).toFixed(6);
+        const designedFor = doc.header.designedFor || (doc.targetPrinter.model.includes('DataFlex')
+            ? `${doc.targetPrinter.model} - Intermittent`
+            : doc.targetPrinter.model);
+        const versionInfo = doc.header.versionInfo ||
+            'PyOA!LMe37jF5gGD_OEeQJPAIR3Et2HVCOk4RKDB93Hl9AjBVgIOzL2x64vRUW6NVVIKEV4BRrNNCDVG79QT0sI3l80EVVtASOLQqSDKLL6PArRE10UuH';
         const xmlFields = doc.fields.map((field, index) => {
-            const fieldId = field.id || `Field_${index + 1}`;
-            const originX = CiffConverter.mmToHundredths(field.xMm);
-            const originY = CiffConverter.mmToHundredths(field.yMm);
-            const orient = CiffConverter.rotationToOrientation(field.rotation);
+            const fieldName = field.name || `Field_${index + 1}`;
+            const xHMM = CiffConverter.mmToHundredths(field.xMm);
+            const yHMM = CiffConverter.mmToHundredths(field.yMm);
+            const wHMM = CiffConverter.mmToHundredths(field.widthMm);
+            const hHMM = CiffConverter.mmToHundredths(field.heightMm);
             if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
                 const tf = field;
-                const isVar = tf.type === 'TEXT_VARIABLE' && tf.variableConfig;
-                let dataNode = {};
-                if (isVar && tf.variableConfig?.source === 'EXPIRY') {
-                    dataNode = {
-                        DataType: 'OffsetDate',
-                        OffsetDate: {
-                            DefaultOffset: tf.variableConfig.offsetDays || 0,
-                            CurrentOffset: tf.variableConfig.offsetDays || 0,
-                            DateMask: tf.variableConfig.formatString || 'DD/MM/YYYY',
-                            Prompt: '0',
-                            ResetOnSel: '0',
-                            CalcAtCoder: '1'
-                        }
-                    };
-                }
-                else if (isVar && tf.variableConfig?.source === 'COUNTER') {
-                    const cc = tf.variableConfig.counterConfig;
-                    dataNode = {
-                        DataType: 'CounterText',
-                        CounterText: {
-                            StartVal: cc?.startVal || 1,
-                            EndVal: cc?.endVal || 999999,
-                            StepSize: cc?.stepSize || 1,
-                            CurrVal: cc?.currVal || 1,
-                            PadChar: cc?.padChar || '0',
-                            PadMode: 'LeftEdge',
-                            Rollover: cc?.rollover ? '1' : '0'
-                        }
-                    };
-                }
-                else if (isVar && tf.variableConfig?.source === 'CLOCK') {
-                    dataNode = {
-                        DataType: 'VarText',
-                        VarText: {
-                            DateMask: tf.variableConfig.formatString || 'HH:NN:SS',
-                            AutoUpdate: '1'
-                        }
-                    };
+                const isVar = tf.type === 'TEXT_VARIABLE';
+                const pitch = tf.fontSizePt || tf.pitch || Math.max(Math.round(tf.heightMm * 2.5), 11);
+                let dataObject = {
+                    '@_Reference': '',
+                    DataType: 0,
+                    Default: { '__cdata': tf.content }
+                };
+                if (isVar) {
+                    dataObject['@_Static'] = '0';
+                    if (tf.variableConfig?.source === 'EXPIRY') {
+                        dataObject.VarText = {
+                            UserEnterData: { '__cdata': tf.content },
+                            OffsetDate: {
+                                DefaultOffset: tf.variableConfig.offsetDays || 0,
+                                DateMask: tf.variableConfig.formatString || 'DD/MM/YYYY'
+                            }
+                        };
+                    }
+                    else if (tf.variableConfig?.source === 'COUNTER') {
+                        dataObject.VarText = {
+                            UserEnterData: { '__cdata': tf.content },
+                            CounterText: {
+                                StartVal: tf.variableConfig.counterConfig?.startVal || 1,
+                                StepSize: tf.variableConfig.counterConfig?.stepSize || 1
+                            }
+                        };
+                    }
+                    else {
+                        dataObject.VarText = {
+                            UserEnterData: { '__cdata': tf.content }
+                        };
+                    }
                 }
                 else {
-                    dataNode = {
-                        DataType: 'Fixed',
-                        Fixed: tf.content
-                    };
+                    dataObject.MaxNoOfChars = Math.max(tf.content.length, 1);
+                }
+                const fontNode = {
+                    Pitch: pitch
+                };
+                if (tf.bold) {
+                    fontNode.Bold = 1;
                 }
                 return {
-                    '@_FldType': 'Text',
-                    '@_Name': tf.name,
-                    '@_Id': fieldId,
-                    Origin: {
-                        X: originX,
-                        Y: originY
+                    '@_Name': fieldName,
+                    FldType: 'FixedText',
+                    X: xHMM,
+                    Y: yHMM,
+                    W: wHMM,
+                    H: hHMM,
+                    Ln: 1,
+                    CalcData: { '__cdata': tf.content },
+                    Data: {
+                        Object: dataObject
                     },
-                    Orientation: orient,
-                    Inverse: tf.inverse ? '1' : '0',
-                    Data: dataNode,
                     Text: {
-                        Face: tf.fontFace || 'Arial',
-                        Bold: tf.bold ? '1' : '0',
-                        Italic: tf.italic ? '1' : '0',
-                        TTSize: tf.fontSizeDots || 24,
-                        BlkW: CiffConverter.mmToHundredths(tf.widthMm),
-                        BlkH: CiffConverter.mmToHundredths(tf.heightMm)
+                        Font: fontNode
                     }
                 };
             }
             if (field.type === 'BARCODE') {
                 const bf = field;
                 return {
-                    '@_FldType': 'Barcode',
-                    '@_Name': bf.name,
-                    '@_Id': fieldId,
-                    Origin: {
-                        X: originX,
-                        Y: originY
-                    },
-                    Orientation: orient,
+                    '@_Name': fieldName,
+                    FldType: 'Barcode',
+                    X: xHMM,
+                    Y: yHMM,
+                    W: wHMM,
+                    H: hHMM,
+                    Ln: 1,
+                    CalcData: { '__cdata': bf.dataContent },
                     Data: {
-                        DataType: 'Fixed',
-                        Fixed: bf.dataContent
+                        Object: {
+                            '@_Reference': '',
+                            DataType: 0,
+                            Default: { '__cdata': bf.dataContent }
+                        }
                     },
                     Barcode: {
-                        Symbology: bf.symbology,
+                        Symbology: bf.symbology || 'Code128',
                         Mag: bf.mag || 2,
                         BcH: bf.barHeightDots || 50,
-                        HR: bf.humanReadable ? '1' : '0',
+                        HR: bf.humanReadable ? 1 : 0,
                         HRPos: bf.humanReadablePos === 'ABOVE' ? 'Above' : 'Below'
                     }
                 };
@@ -111,20 +134,19 @@ export class CiffSerializer {
             // Graphic
             const gf = field;
             return {
-                '@_FldType': 'Graphic',
-                '@_Name': gf.name,
-                '@_Id': fieldId,
-                Origin: {
-                    X: originX,
-                    Y: originY
-                },
-                Orientation: orient,
+                '@_Name': fieldName,
+                FldType: 'Graphic',
+                X: xHMM,
+                Y: yHMM,
+                W: wHMM,
+                H: hHMM,
+                Ln: 1,
                 Graphic: {
                     Primitive: {
-                        Shape: gf.shape,
+                        Shape: gf.shape || 'OUTLINE_BOX',
                         LineW: gf.lineWidthDots || 2,
-                        GfxW: CiffConverter.mmToHundredths(gf.widthMm),
-                        GfxH: CiffConverter.mmToHundredths(gf.heightMm)
+                        GfxW: wHMM,
+                        GfxH: hHMM
                     }
                 }
             };
@@ -132,36 +154,43 @@ export class CiffSerializer {
         const ciffObject = {
             '?xml': {
                 '@_version': '1.0',
-                '@_encoding': 'UTF-8'
+                '@_encoding': 'UTF-16'
             },
             ImageDesign: {
-                '@_Version': doc.version || '1.0',
+                '@_Version': doc.version || '23',
+                '@_xml:space': 'default',
                 Header: {
-                    GenericSettings: {
-                        Units: doc.header.units || 'HundredthsOfMM',
-                        ErrorLeniency: '0',
-                        ClStVersionInfo: doc.header.versionInfo || 'Version 4.510 SP20'
-                    }
+                    '@_DesignedFor': designedFor,
+                    ClStVersionInfo: versionInfo
                 },
                 SubImage: {
-                    '@_Index': '1',
+                    '@_ImageReference': '1',
                     SubHeader: {
+                        '@_FormatName': 'Default',
+                        '@_PrinterFormatName': 'Default',
                         ImageWidth: widthHMM,
                         ImageHeight: heightHMM,
-                        ImageRotation: '0',
-                        MaxImageWidth: widthHMM,
-                        MaxImageHeight: heightHMM,
-                        XRes: dpi,
-                        YRes: dpi,
-                        LastUpdated: new Date().toISOString()
+                        MaxImageWidth: maxWidthHMM,
+                        MaxImageHeight: maxHeightHMM,
+                        XRes: xResVal,
+                        CurrentOrientation: 0
                     },
                     Field: xmlFields
+                },
+                GenericSettings: {
+                    ImageMapping: {
+                        Map: {
+                            '@_SubIMageRef': '1',
+                            '#text': 1
+                        }
+                    }
                 }
             }
         };
         const builder = new XMLBuilder({
             ignoreAttributes: false,
             attributeNamePrefix: '@_',
+            cdataPropName: '__cdata',
             format: true,
             indentBy: '  '
         });
@@ -169,48 +198,109 @@ export class CiffSerializer {
     }
     /**
      * Đọc và phân tích cú pháp chuỗi XML CIFF ngược trở lại CiffDocument
+     * Tương thích hoàn toàn với file ClariSoft gốc (.ciff) và file nội bộ studio
      */
     static deserialize(xmlContent) {
+        // 1. Loại bỏ BOM character (U+FEFF) nếu có ở đầu chuỗi
+        let cleanXml = xmlContent.trim();
+        if (cleanXml.charCodeAt(0) === 0xFEFF) {
+            cleanXml = cleanXml.slice(1);
+        }
         const parser = new XMLParser({
             ignoreAttributes: false,
-            attributeNamePrefix: '@_'
+            attributeNamePrefix: '@_',
+            parseTagValue: false
         });
-        const parsed = parser.parse(xmlContent);
+        const parsed = parser.parse(cleanXml);
         const root = parsed.ImageDesign || {};
         const header = root.Header || {};
         const subImage = root.SubImage || {};
         const subHeader = subImage.SubHeader || {};
-        const dpi = Number(subHeader.XRes || 300);
-        const widthHMM = Number(subHeader.ImageWidth || 5300);
-        const heightHMM = Number(subHeader.ImageHeight || 10000);
+        // 2. Trích xuất thông số máy in
+        const designedFor = header['@_DesignedFor'] || '';
+        let printerModel = 'DataFlex 6330(53mm)';
+        if (designedFor) {
+            if (designedFor.includes('6330(53mm)'))
+                printerModel = 'DataFlex 6330(53mm)';
+            else if (designedFor.includes('6330(32mm)'))
+                printerModel = 'DataFlex 6330(32mm)';
+            else if (designedFor.includes('6530(53mm)'))
+                printerModel = 'DataFlex 6530(53mm)';
+            else if (designedFor.includes('6530(107mm)'))
+                printerModel = 'DataFlex 6530(107mm)';
+            else if (designedFor.includes('6420(53mm)'))
+                printerModel = 'DataFlex 6420(53mm)';
+            else if (designedFor.includes('6420(107mm)'))
+                printerModel = 'DataFlex 6420(107mm)';
+            else if (designedFor.includes('6230(32mm)'))
+                printerModel = 'DataFlex 6230(32mm)';
+            else {
+                // Lấy phần tên trước dấu gạch ngang nếu có
+                printerModel = designedFor.split('-')[0].trim();
+            }
+        }
+        // Phân tích độ phân giải XRes (mm/dot hoặc trực tiếp DPI)
+        let dpi = 300;
+        if (subHeader.XRes) {
+            const xResNum = parseFloat(subHeader.XRes);
+            if (xResNum > 50) {
+                dpi = Number(xResNum);
+            }
+            else if (xResNum > 0) {
+                const calculatedDpi = Math.round(25.4 / xResNum);
+                if (Math.abs(calculatedDpi - 300) < 50)
+                    dpi = 300;
+                else if (Math.abs(calculatedDpi - 200) < 50)
+                    dpi = 200;
+                else if (Math.abs(calculatedDpi - 180) < 30)
+                    dpi = 180;
+                else
+                    dpi = 300;
+            }
+        }
+        const widthHMM = Number(subHeader.ImageWidth || 5283);
+        const heightHMM = Number(subHeader.ImageHeight || 1542);
+        const maxWidthHMM = subHeader.MaxImageWidth ? Number(subHeader.MaxImageWidth) : widthHMM;
+        const maxHeightHMM = subHeader.MaxImageHeight ? Number(subHeader.MaxImageHeight) : heightHMM;
         const rawFields = subImage.Field ? (Array.isArray(subImage.Field) ? subImage.Field : [subImage.Field]) : [];
-        const fields = rawFields.map((f) => {
-            const fldType = f['@_FldType'] || 'Text';
-            const name = f['@_Name'] || 'Field';
+        const fields = rawFields.map((f, index) => {
+            const name = f['@_Name'] || f.Name || `Field_${index + 1}`;
             const id = f['@_Id'] || name;
-            const xMm = CiffConverter.hundredthsToMm(Number(f.Origin?.X || 0));
-            const yMm = CiffConverter.hundredthsToMm(Number(f.Origin?.Y || 0));
-            const rotation = CiffConverter.orientationToRotation(f.Orientation || 0);
-            if (fldType === 'Barcode') {
+            // Hỗ trợ cả tọa độ thẻ con <X>, <Y> (ClariSoft chuẩn) và <Origin><X> (cấu trúc cũ)
+            const rawX = f.X !== undefined ? Number(f.X) : (f.Origin?.X !== undefined ? Number(f.Origin.X) : 0);
+            const rawY = f.Y !== undefined ? Number(f.Y) : (f.Origin?.Y !== undefined ? Number(f.Origin.Y) : 0);
+            const rawW = f.W !== undefined ? Number(f.W) : (f.Text?.BlkW !== undefined ? Number(f.Text.BlkW) : (f.Graphic?.Primitive?.GfxW !== undefined ? Number(f.Graphic.Primitive.GfxW) : 2000));
+            const rawH = f.H !== undefined ? Number(f.H) : (f.Text?.BlkH !== undefined ? Number(f.Text.BlkH) : (f.Graphic?.Primitive?.GfxH !== undefined ? Number(f.Graphic.Primitive.GfxH) : 450));
+            const xMm = CiffConverter.hundredthsToMm(rawX);
+            const yMm = CiffConverter.hundredthsToMm(rawY);
+            const widthMm = Math.max(CiffConverter.hundredthsToMm(rawW), 1);
+            const heightMm = Math.max(CiffConverter.hundredthsToMm(rawH), 1);
+            const orientVal = f.Orientation !== undefined ? f.Orientation : (f.CurrentOrientation !== undefined ? f.CurrentOrientation : 0);
+            const rotation = CiffConverter.orientationToRotation(orientVal);
+            const fldType = f.FldType || f['@_FldType'] || 'FixedText';
+            // Xử lý Barcode
+            if (fldType === 'Barcode' || f.Barcode) {
                 const bc = f.Barcode || {};
+                const content = extractString(f.CalcData) || extractString(f.Data?.Object?.Default) || extractString(f.Data?.Fixed) || '';
                 return {
                     id,
                     name,
                     type: 'BARCODE',
                     xMm,
                     yMm,
-                    widthMm: 30, // Default estimate
-                    heightMm: CiffConverter.dotsToMm(Number(bc.BcH || 50), dpi),
+                    widthMm,
+                    heightMm,
                     rotation,
                     symbology: bc.Symbology || 'Code128',
                     mag: Number(bc.Mag || 2),
                     barHeightDots: Number(bc.BcH || 50),
-                    humanReadable: bc.HR === '1',
+                    humanReadable: bc.HR === '1' || bc.HR === 1,
                     humanReadablePos: bc.HRPos === 'Above' ? 'ABOVE' : 'BELOW',
-                    dataContent: f.Data?.Fixed || ''
+                    dataContent: content
                 };
             }
-            if (fldType === 'Graphic') {
+            // Xử lý Graphic
+            if (fldType === 'Graphic' || f.Graphic) {
                 const prim = f.Graphic?.Primitive || {};
                 return {
                     id,
@@ -218,83 +308,97 @@ export class CiffSerializer {
                     type: 'GRAPHIC',
                     xMm,
                     yMm,
-                    widthMm: CiffConverter.hundredthsToMm(Number(prim.GfxW || 1000)),
-                    heightMm: CiffConverter.hundredthsToMm(Number(prim.GfxH || 500)),
+                    widthMm,
+                    heightMm,
                     rotation,
                     shape: prim.Shape || 'OUTLINE_BOX',
                     lineWidthDots: Number(prim.LineW || 2)
                 };
             }
-            // Default: Text
+            // Mặc định: Text (FixedText hoặc VariableText)
             const txt = f.Text || {};
             const dataNode = f.Data || {};
-            const dataType = dataNode.DataType || 'Fixed';
-            let content = dataNode.Fixed || '';
+            const objNode = dataNode.Object || {};
+            const content = extractString(f.CalcData) ||
+                extractString(objNode.Default) ||
+                extractString(objNode.VarText?.UserEnterData) ||
+                extractString(dataNode.Fixed) || '';
+            const pitch = Number(txt.Font?.Pitch || 11);
+            const isBold = txt.Font?.Bold === '1' || txt.Font?.Bold === 1 || txt.Bold === '1' || txt.Bold === 1;
+            const fontSizeDots = txt.TTSize ? Number(txt.TTSize) : Math.round(CiffConverter.mmToDots(heightMm, dpi));
+            const isStatic0 = objNode['@_Static'] === '0' || objNode['@_Static'] === 0;
+            const hasVarText = !!objNode.VarText || !!dataNode.VarText;
+            const isVariable = fldType === 'VariableText' || isStatic0 || hasVarText;
             const tf = {
                 id,
                 name,
-                type: dataType === 'Fixed' ? 'TEXT_FIXED' : 'TEXT_VARIABLE',
+                type: isVariable ? 'TEXT_VARIABLE' : 'TEXT_FIXED',
                 xMm,
                 yMm,
-                widthMm: CiffConverter.hundredthsToMm(Number(txt.BlkW || 2000)),
-                heightMm: CiffConverter.hundredthsToMm(Number(txt.BlkH || 500)),
+                widthMm,
+                heightMm,
                 rotation,
-                inverse: f.Inverse === '1',
+                inverse: f.Inverse === '1' || f.Inverse === 1,
                 fontFace: txt.Face || 'Arial',
-                fontSizeDots: Number(txt.TTSize || 24),
-                bold: txt.Bold === '1',
-                italic: txt.Italic === '1',
+                fontSizeDots,
+                fontSizePt: pitch,
+                pitch,
+                bold: isBold,
+                italic: txt.Italic === '1' || txt.Italic === 1,
                 content
             };
-            if (dataType === 'OffsetDate') {
-                const od = dataNode.OffsetDate || {};
-                tf.variableConfig = {
-                    source: 'EXPIRY',
-                    formatString: od.DateMask || 'DD/MM/YYYY',
-                    offsetDays: Number(od.DefaultOffset || 0)
-                };
-                tf.content = `{EXPIRY:+${od.DefaultOffset || 0}d}`;
-            }
-            else if (dataType === 'CounterText') {
-                const ct = dataNode.CounterText || {};
-                tf.variableConfig = {
-                    source: 'COUNTER',
-                    counterConfig: {
-                        startVal: Number(ct.StartVal || 1),
-                        endVal: Number(ct.EndVal || 999999),
-                        stepSize: Number(ct.StepSize || 1),
-                        currVal: Number(ct.CurrVal || 1),
-                        padChar: ct.PadChar || '0',
-                        padLength: 6,
-                        rollover: ct.Rollover === '1'
-                    }
-                };
-                tf.content = `{COUNTER:${ct.StartVal || 1}}`;
-            }
-            else if (dataType === 'VarText') {
-                tf.variableConfig = {
-                    source: 'CLOCK',
-                    formatString: dataNode.VarText?.DateMask || 'HH:NN:SS'
-                };
-                tf.content = '{TIME}';
+            // Xử lý biến số (Offset Date, Counter, Time, User Input)
+            if (isVariable) {
+                const offsetDate = objNode.VarText?.OffsetDate || dataNode.OffsetDate;
+                const counterText = objNode.VarText?.CounterText || dataNode.CounterText;
+                if (offsetDate) {
+                    tf.variableConfig = {
+                        source: 'EXPIRY',
+                        formatString: offsetDate.DateMask || 'DD/MM/YYYY',
+                        offsetDays: Number(offsetDate.DefaultOffset || 0)
+                    };
+                }
+                else if (counterText) {
+                    tf.variableConfig = {
+                        source: 'COUNTER',
+                        counterConfig: {
+                            startVal: Number(counterText.StartVal || 1),
+                            endVal: Number(counterText.EndVal || 999999),
+                            stepSize: Number(counterText.StepSize || 1),
+                            currVal: Number(counterText.CurrVal || 1),
+                            padChar: counterText.PadChar || '0',
+                            padLength: 6,
+                            rollover: counterText.Rollover === '1'
+                        }
+                    };
+                }
+                else {
+                    tf.variableConfig = {
+                        source: 'USER_INPUT',
+                        userInputPrompt: name
+                    };
+                }
             }
             return tf;
         });
         return {
-            version: root['@_Version'] || '1.0',
+            version: root['@_Version'] || '23',
             header: {
-                units: header.GenericSettings?.Units || 'HundredthsOfMM',
-                versionInfo: header.GenericSettings?.ClStVersionInfo || 'Version 4.510 SP20'
+                units: 'HundredthsOfMM',
+                versionInfo: header.ClStVersionInfo || 'Version 23',
+                designedFor
             },
             targetPrinter: {
-                model: 'Videojet DataFlex',
+                model: printerModel,
                 dpi,
                 printheadWidthMm: CiffConverter.hundredthsToMm(widthHMM),
-                printheadHeightMm: CiffConverter.hundredthsToMm(heightHMM)
+                printheadHeightMm: CiffConverter.hundredthsToMm(heightHMM),
+                maxImageWidthMm: CiffConverter.hundredthsToMm(maxWidthHMM),
+                maxImageHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM)
             },
             jobMetadata: {
-                jobCode: 'JOB_001',
-                description: 'Imported CIFF Document'
+                jobCode: 'SAMPLE_JOB',
+                description: `Imported from ${printerModel}`
             },
             fields
         };

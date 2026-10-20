@@ -19,6 +19,8 @@ export interface TextField extends BaseField {
     type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
     fontFace: string;
     fontSizeDots: number;
+    fontSizePt?: number;
+    pitch?: number;
     bold?: boolean;
     italic?: boolean;
     content: string;
@@ -59,6 +61,7 @@ export interface CiffDocument {
     header: {
         units: MeasurementUnits;
         versionInfo: string;
+        designedFor?: string;
         lastDownloaded?: string;
     };
     targetPrinter: {
@@ -66,6 +69,8 @@ export interface CiffDocument {
         dpi: 180 | 200 | 300 | 600;
         printheadWidthMm: number;
         printheadHeightMm: number;
+        maxImageWidthMm?: number;
+        maxImageHeightMm?: number;
     };
     jobMetadata: {
         jobCode: string;

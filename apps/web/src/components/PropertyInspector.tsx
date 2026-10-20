@@ -1,19 +1,27 @@
 import React from 'react';
-import { Settings, Sliders, Type, Barcode, Shapes, Maximize2 } from 'lucide-react';
+import { Settings, Sliders, Type, Barcode, Shapes, Maximize2, AlertTriangle } from 'lucide-react';
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import { isCijCoder } from '../lib/coderProfiles';
 
 interface PropertyInspectorProps {
   field: CiffField | null;
   onChange: (updated: CiffField) => void;
   onOpenModal: () => void;
   dpi: number;
+  coderModel?: string;
+  targetPrinter?: {
+    printheadWidthMm: number;
+    printheadHeightMm: number;
+  };
 }
 
 export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   field,
   onChange,
   onOpenModal,
-  dpi
+  dpi,
+  coderModel,
+  targetPrinter
 }) => {
   if (!field) {
     return (
@@ -33,6 +41,13 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
       onChange({ ...field, [key]: num } as CiffField);
     }
   };
+
+  const isOutOfBounds = targetPrinter && (
+    field.xMm < -0.05 ||
+    field.yMm < -0.05 ||
+    (field.xMm + field.widthMm) > (targetPrinter.printheadWidthMm + 0.05) ||
+    (field.yMm + field.heightMm) > (targetPrinter.printheadHeightMm + 0.05)
+  );
 
   return (
     <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 flex flex-col h-full text-[13px] z-20 shadow-sm overflow-y-auto font-sans">
@@ -58,6 +73,14 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           <span>Properties</span>
         </button>
       </div>
+
+      {/* Out of Bounds Warning Banner */}
+      {isOutOfBounds && (
+        <div className="bg-red-50 border-b border-red-300 p-2.5 text-red-700 text-[12px] flex items-center gap-2 font-medium">
+          <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
+          <span>Ngoài vùng in của bản tin! Thông tin sẽ bị mất khi nạp máy in.</span>
+        </div>
+      )}
 
       <div className="p-4 space-y-4">
         {/* Geometry & Coordinates */}
@@ -161,33 +184,89 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               <div>
                 <span className="text-[12px] text-slate-600 block mb-1">Kiểu phông (Face)</span>
                 <select
-                  value={(field as TextField).fontFace}
+                  value={(field as TextField).fontFace || (isCijCoder(coderModel) ? 'Videojet Matrix 7x5' : 'Arial')}
                   onChange={e => onChange({ ...field, fontFace: e.target.value } as TextField)}
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px]"
                 >
-                  <option value="Arial">Arial</option>
-                  <option value="Courier">Courier</option>
-                  <option value="Swiss 721">Swiss 721</option>
-                  <option value="Videojet Matrix 5x5">Matrix 5x5</option>
-                  <option value="Videojet Matrix 7x5">Matrix 7x5</option>
-                  <option value="Videojet Matrix 16x10">Matrix 16x10</option>
+                  {isCijCoder(coderModel) ? (
+                    <>
+                      <option value="Videojet Matrix 5x5">Matrix 5x5</option>
+                      <option value="Videojet Matrix 7x5">Matrix 7x5</option>
+                      <option value="Videojet Matrix 9x7">Matrix 9x7</option>
+                      <option value="Videojet Matrix 12x10">Matrix 12x10</option>
+                      <option value="Videojet Matrix 16x10">Matrix 16x10</option>
+                      <option value="Videojet Matrix 24x16">Matrix 24x16</option>
+                      <option value="Videojet Matrix 32x24">Matrix 32x24</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Arial">Arial</option>
+                      <option value="Courier">Courier</option>
+                      <option value="Swiss 721">Swiss 721</option>
+                      <option value="Times New Roman">Times New Roman</option>
+                    </>
+                  )}
                 </select>
               </div>
 
-              <div>
-                <span className="text-[12px] text-slate-600 block mb-1">Cỡ chữ Dots</span>
-                <input
-                  type="number"
-                  value={(field as TextField).fontSizeDots}
-                  onChange={e =>
-                    onChange({
-                      ...field,
-                      fontSizeDots: parseInt(e.target.value) || 20
-                    } as TextField)
-                  }
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px]"
-                />
-              </div>
+              {isCijCoder(coderModel) ? (
+                <div>
+                  <span className="text-[12px] text-slate-600 block mb-1">Cỡ chữ Dots</span>
+                  <select
+                    value={(field as TextField).fontSizeDots || 7}
+                    onChange={e => {
+                      const dots = parseInt(e.target.value) || 7;
+                      onChange({
+                        ...field,
+                        fontSizeDots: dots
+                      } as TextField);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px]"
+                  >
+                    <option value={5}>5 Dots (Micro)</option>
+                    <option value={7}>7 Dots (1 dòng chuẩn)</option>
+                    <option value={9}>9 Dots</option>
+                    <option value={12}>12 Dots</option>
+                    <option value={16}>16 Dots (2 dòng)</option>
+                    <option value={24}>24 Dots</option>
+                    <option value={32}>32 Dots (4 dòng)</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[12px] text-slate-600">Cỡ chữ (pt)</span>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ ...field, bold: !(field as TextField).bold } as TextField)}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold border transition-colors ${
+                        (field as TextField).bold
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                      title="Bật/Tắt in đậm (Bold)"
+                    >
+                      B
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    step="1"
+                    min="4"
+                    max="144"
+                    value={(field as TextField).fontSizePt || (field as TextField).pitch || 11}
+                    onChange={e => {
+                      const pt = parseFloat(e.target.value) || 11;
+                      onChange({
+                        ...field,
+                        fontSizePt: pt,
+                        pitch: pt
+                      } as TextField);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px]"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Variable Expiry / Clock / Counter Config */}

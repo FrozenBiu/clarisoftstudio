@@ -20,7 +20,6 @@ import {
   ZoomIn,
   ZoomOut,
   HelpCircle,
-  Key,
   HardDrive,
   Settings,
   Scale
@@ -103,6 +102,9 @@ export const Header: React.FC<HeaderProps> = ({
         const res = await window.electronAPI.openCiff();
         if (res.success && res.content) {
           const parsed = CiffSerializer.deserialize(res.content);
+          if (res.fileName) {
+            parsed.jobMetadata.jobCode = res.fileName.replace(/\.(ciff|xml)$/i, '');
+          }
           onDocumentChange(parsed);
           toast.success(`Đã nạp bản tin: ${res.fileName} (${parsed.fields.length} phần tử)`);
         }
@@ -119,14 +121,28 @@ export const Header: React.FC<HeaderProps> = ({
         const reader = new FileReader();
         reader.onload = evt => {
           try {
-            const parsed = CiffSerializer.deserialize(evt.target?.result as string);
+            const buffer = evt.target?.result as ArrayBuffer;
+            const uint8 = new Uint8Array(buffer);
+            let text = '';
+            if (uint8.length >= 2 && uint8[0] === 0xff && uint8[1] === 0xfe) {
+              text = new TextDecoder('utf-16le').decode(uint8);
+            } else if (uint8.length >= 2 && uint8[0] === 0xfe && uint8[1] === 0xff) {
+              text = new TextDecoder('utf-16be').decode(uint8);
+            } else {
+              text = new TextDecoder('utf-8').decode(uint8);
+            }
+            if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+            const parsed = CiffSerializer.deserialize(text);
+            if (file.name) {
+              parsed.jobMetadata.jobCode = file.name.replace(/\.(ciff|xml)$/i, '');
+            }
             onDocumentChange(parsed);
-            toast.success(`Đã nạp bản tin: ${file.name}`);
+            toast.success(`Đã nạp bản tin: ${file.name} (${parsed.fields.length} phần tử)`);
           } catch (err: any) {
             toast.error(`Lỗi phân tích file CIFF: ${err.message}`);
           }
         };
-        reader.readAsText(file);
+        reader.readAsArrayBuffer(file);
       };
       input.click();
     }
@@ -238,20 +254,28 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     handleSaveCiff();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white flex items-center justify-between"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   <span>Save</span>
                   <span className="text-slate-400 text-xs">Ctrl+S</span>
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     handleSaveCiff();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white flex items-center justify-between"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   <span>Save As...</span>
                 </button>
@@ -286,38 +310,54 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     onOpenPropertiesModal();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   Properties...
                 </button>
                 <div className="h-px bg-slate-200 my-1" />
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     toast.info('Print Preview: Xem trước bản tin theo độ phân giải đầu in thực');
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   Print Preview
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     onOpenDownloadModal();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   Job Download
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     handleExportUsb();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   Export To USB Drive...
                 </button>
@@ -348,20 +388,28 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="absolute top-full left-0 mt-0.5 w-48 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
                 <button
                   onClick={() => {
+                    if (!doc || !selectedFieldId) return;
                     onDuplicateSelected();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white flex items-center justify-between"
+                  disabled={!doc || !selectedFieldId}
+                  className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                    !doc || !selectedFieldId ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   <span>Duplicate</span>
                   <span className="text-slate-400 text-xs">Ctrl+D</span>
                 </button>
                 <button
                   onClick={() => {
+                    if (!doc || !selectedFieldId) return;
                     onDeleteSelected();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white flex items-center justify-between"
+                  disabled={!doc || !selectedFieldId}
+                  className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                    !doc || !selectedFieldId ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   <span>Delete</span>
                   <span className="text-slate-400 text-xs">Del</span>
@@ -369,10 +417,14 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="h-px bg-slate-200 my-1" />
                 <button
                   onClick={() => {
+                    if (!doc) return;
                     onOpenPropertiesModal();
                     setActiveMenu(null);
                   }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-blue-600 hover:text-white"
+                  disabled={!doc}
+                  className={`w-full text-left px-4 py-1.5 ${
+                    !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  }`}
                 >
                   Properties...
                 </button>
@@ -626,27 +678,12 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
         </div>
-
-        <div className="ml-auto flex items-center gap-2 text-slate-500 text-[12px] pr-2">
-          <span className="font-mono text-slate-600">
-            CLARiSOFT - {doc ? (doc.jobMetadata.jobCode || 'Untitled') : 'Untitled'} - Demonstration Mode
-          </span>
-        </div>
       </div>
 
       {showToolbar && (
         <>
           {/* 2. Toolbar Row 1: Classic Action Buttons (Screenshot 1, 4, 5_1, 8) */}
           <div className="flex items-center gap-0.5 px-2 py-1 border-b border-slate-300 bg-[#e8ebee]">
-            {/* Key icon (License) */}
-            <button
-              onClick={() => toast.info('Chế độ bản quyền: Demonstration Mode (Full Features Unlocked)')}
-              className="p-1.5 rounded hover:bg-slate-200 text-slate-700"
-              title="License Status: Demonstration Mode"
-            >
-              <Key className="w-4 h-4 text-amber-600" />
-            </button>
-
             {/* New (Spark on document) */}
             <button
               onClick={onNewClick}
@@ -810,14 +847,16 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Zoom In, Out */}
             <button
               onClick={() => onZoomChange(Math.min(5.0, zoom + 0.25))}
-              className="p-1.5 rounded hover:bg-slate-200 text-slate-700"
+              disabled={!doc}
+              className={`p-1.5 rounded text-slate-700 ${!doc ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'}`}
               title="Zoom In"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
               onClick={() => onZoomChange(Math.max(0.25, zoom - 0.25))}
-              className="p-1.5 rounded hover:bg-slate-200 text-slate-700"
+              disabled={!doc}
+              className={`p-1.5 rounded text-slate-700 ${!doc ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'}`}
               title="Zoom Out"
             >
               <ZoomOut className="w-4 h-4" />
@@ -844,14 +883,19 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* 3. Toolbar Row 2: Zoom dropdown, Coder profile, Format, Direct USB button (Screenshot 1, 4) */}
-          <div className="flex items-center gap-2 px-3 py-1 bg-[#f4f5f7] border-b border-slate-300 text-[13px]">
+          <div className={`flex items-center gap-2 px-3 py-1 bg-[#f4f5f7] border-b border-slate-300 text-[13px] ${
+            !doc ? 'opacity-40' : ''
+          }`}>
             {/* Zoom Dropdown (Screenshot 4: 25% to 500%) */}
             <div className="flex items-center gap-1">
               <ZoomIn className="w-3.5 h-3.5 text-slate-600" />
               <select
+                disabled={!doc}
                 value={zoom}
                 onChange={e => onZoomChange(parseFloat(e.target.value))}
-                className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] font-mono text-slate-800 focus:outline-none cursor-pointer"
+                className={`bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] font-mono text-slate-800 focus:outline-none ${
+                  !doc ? 'cursor-not-allowed bg-slate-100' : 'cursor-pointer'
+                }`}
               >
                 {ZOOM_LEVELS.map(z => (
                   <option key={z.value} value={z.value}>
@@ -867,7 +911,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="text-slate-600 text-[12px]">Coder:</span>
               <select
-                value={doc?.targetPrinter.model || 'DataFlex 6330(53mm)'}
+                value={doc ? doc.targetPrinter.model : ''}
                 disabled={!doc}
                 onChange={e => {
                   if (!doc) return;
@@ -886,14 +930,18 @@ export const Header: React.FC<HeaderProps> = ({
                   }
                 }}
                 className={`bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] font-medium text-slate-800 focus:outline-none max-w-[260px] ${
-                  !doc ? 'opacity-50 cursor-not-allowed bg-slate-100' : 'cursor-pointer'
+                  !doc ? 'cursor-not-allowed bg-slate-100' : 'cursor-pointer'
                 }`}
               >
-                {Array.from(new Set(CODER_CATALOG.map(c => c.model))).map(m => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
+                {!doc ? (
+                  <option value="">(Chưa có bản tin)</option>
+                ) : (
+                  Array.from(new Set(CODER_CATALOG.map(c => c.model))).map(m => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 

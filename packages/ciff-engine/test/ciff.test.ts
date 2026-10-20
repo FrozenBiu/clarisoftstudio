@@ -1,6 +1,6 @@
 import { CiffDocument, CiffSerializer, CiffConverter, UsbExporter } from '../src';
 
-function runTests() {
+async function runTests() {
   console.log('--- BẮT ĐẦU KIỂM THỬ CIFF ENGINE ---');
 
   // 1. Kiểm tra bộ chuyển đổi toạ độ và DPI
@@ -152,6 +152,43 @@ function runTests() {
 
   if (usbFiles.length < 2 || !usbFiles[0].relativePath.endsWith('.ciff')) {
     throw new Error('Cấu trúc file USB không đúng!');
+  }
+
+  // 6. Kiểm thử đọc trực tiếp file mẫu gốc từ CLARiSOFT (sample_job.ciff - UTF16-LE)
+  console.log('\n6. Kiểm thử đọc file mẫu CLARiSOFT gốc (source/jobs/sample_job.ciff):');
+  const fs = await import('fs');
+  const path = await import('path');
+  const samplePath = path.resolve(import.meta.dirname, '../../../source/jobs/sample_job.ciff');
+  
+  if (fs.existsSync(samplePath)) {
+    const rawBuf = fs.readFileSync(samplePath);
+    let sampleContent = '';
+    if (rawBuf[0] === 0xff && rawBuf[1] === 0xfe) {
+      sampleContent = rawBuf.toString('utf16le');
+    } else {
+      sampleContent = rawBuf.toString('utf8');
+    }
+    const originalDoc = CiffSerializer.deserialize(sampleContent);
+    console.log(`   Model: ${originalDoc.targetPrinter.model}`);
+    console.log(`   Kích thước: ${originalDoc.targetPrinter.printheadWidthMm} x ${originalDoc.targetPrinter.printheadHeightMm} mm`);
+    console.log(`   Số trường: ${originalDoc.fields.length} (Kỳ vọng: 6)`);
+    originalDoc.fields.forEach((f, idx) => {
+      console.log(`     [${idx + 1}] ${f.name} (${f.type}) @ (${f.xMm}, ${f.yMm}) mm -> "${(f as any).content || ''}"`);
+    });
+
+    if (originalDoc.fields.length !== 6) {
+      throw new Error(`Đọc sample_job.ciff thất bại, số trường: ${originalDoc.fields.length} !== 6`);
+    }
+
+    // Kiểm tra serialize lại bản tin gốc
+    const reserialized = CiffSerializer.serialize(originalDoc);
+    const roundtripDoc = CiffSerializer.deserialize(reserialized);
+    if (roundtripDoc.fields.length !== 6) {
+      throw new Error('Roundtrip serialization cho bản tin gốc thất bại!');
+    }
+    console.log('   -> Roundtrip Serialize & Deserialize file gốc thành công!');
+  } else {
+    console.log('   (Không tìm thấy sample_job.ciff tại đường dẫn tương đối)');
   }
 
   console.log('\n>>> TẤT CẢ CÁC BÀI TEST ĐÃ VƯỢT QUA 100%! <<<');

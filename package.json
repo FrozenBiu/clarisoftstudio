@@ -8,7 +8,9 @@
     "test": "pnpm --filter ./packages/* test",
     "dev": "pnpm --filter web dev",
     "electron": "pnpm --filter web electron:dev",
-    "electron:start": "pnpm --filter web electron:start"
+    "electron:start": "pnpm --filter web electron:start",
+    "memory:start": "pnpm dlx @agentmemory/agentmemory@latest",
+    "memory:mcp": "pnpm dlx @agentmemory/mcp"
   },
   "keywords": [
     "clarisoft",

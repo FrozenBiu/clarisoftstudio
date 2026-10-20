@@ -170,6 +170,7 @@ export function App() {
   };
 
   const handleSelectCoderConfirm = (coder: CoderProfile, width: number, height: number) => {
+    const fullModelName = coder.mode ? `${coder.model} - ${coder.mode}` : coder.model;
     if (!doc) {
       // Khởi tạo bản tin mới hoàn toàn trống
       const newDoc: CiffDocument = {
@@ -177,6 +178,7 @@ export function App() {
         header: {
           units: 'HundredthsOfMM',
           versionInfo: 'Version 4.510 SP20',
+          designedFor: fullModelName,
           lastDownloaded: new Date().toISOString()
         },
         targetPrinter: {
@@ -192,10 +194,14 @@ export function App() {
         fields: []
       };
       setDoc(newDoc);
-      toast.success(`Đã tạo bản tin mới cho máy in ${coder.model} (${width}x${height}mm)`);
+      toast.success(`Đã tạo bản tin mới cho máy in ${fullModelName} (${width}x${height}mm)`);
     } else {
       setDoc(prev => (prev ? {
         ...prev,
+        header: {
+          ...prev.header,
+          designedFor: fullModelName
+        },
         targetPrinter: {
           model: coder.model,
           dpi: coder.dpi,
@@ -203,7 +209,7 @@ export function App() {
           printheadHeightMm: height
         }
       } : null));
-      toast.success(`Đã chọn coder: ${coder.model} (${width}x${height}mm)`);
+      toast.success(`Đã chọn coder: ${fullModelName} (${width}x${height}mm)`);
     }
   };
 
@@ -307,6 +313,8 @@ export function App() {
           onChange={handleUpdateField}
           onOpenModal={() => setIsPropertiesOpen(true)}
           dpi={doc?.targetPrinter.dpi || 300}
+          coderModel={doc?.targetPrinter.model}
+          targetPrinter={doc?.targetPrinter}
         />
       </div>
 
@@ -360,6 +368,7 @@ export function App() {
         field={selectedField}
         onClose={() => setIsPropertiesOpen(false)}
         onSave={handleUpdateField}
+        coderModel={doc?.targetPrinter.model}
       />
     </div>
   );

@@ -36,7 +36,9 @@ export interface BaseField {
 export interface TextField extends BaseField {
   type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
   fontFace: string; // e.g. "Arial", "Courier", "Swiss 721"
-  fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm)
+  fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm cho CIJ)
+  fontSizePt?: number; // Cỡ chữ theo pt cho TTO/TIJ (ví dụ: 11)
+  pitch?: number; // Pitch font trong ClariSoft (tương đương fontSizePt, ví dụ: 11)
   bold?: boolean;
   italic?: boolean;
   content: string; // Nội dung tĩnh hoặc chuỗi định dạng
@@ -81,6 +83,7 @@ export interface CiffDocument {
   header: {
     units: MeasurementUnits;
     versionInfo: string;
+    designedFor?: string; // Coder mục tiêu từ ClariSoft, vd: "DataFlex 6330(53mm) - Intermittent"
     lastDownloaded?: string;
   };
   targetPrinter: {
@@ -88,6 +91,8 @@ export interface CiffDocument {
     dpi: 180 | 200 | 300 | 600;
     printheadWidthMm: number;
     printheadHeightMm: number;
+    maxImageWidthMm?: number;
+    maxImageHeightMm?: number;
   };
   jobMetadata: {
     jobCode: string;

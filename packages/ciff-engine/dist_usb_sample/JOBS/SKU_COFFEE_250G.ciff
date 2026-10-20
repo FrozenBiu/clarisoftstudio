@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<ImageDesign Version="1.0" xml:space="default">
+  <Header DesignedFor="Videojet DataFlex 6320 (53mm) - Intermittent">
+    <ClStVersionInfo>Version 4.510 SP20</ClStVersionInfo>
+  </Header>
+  <SubImage ImageReference="1">
+    <SubHeader FormatName="Default" PrinterFormatName="Default">
+      <ImageWidth>5300</ImageWidth>
+      <ImageHeight>10000</ImageHeight>
+      <MaxImageWidth>5300</MaxImageWidth>
+      <MaxImageHeight>10000</MaxImageHeight>
+      <XRes>0.084667</XRes>
+      <CurrentOrientation>0</CurrentOrientation>
+    </SubHeader>
+    <Field Name="TitleText">
+      <FldType>FixedText</FldType>
+      <X>200</X>
+      <Y>200</Y>
+      <W>4800</W>
+      <H>600</H>
+      <Ln>1</Ln>
+      <CalcData>
+        <![CDATA[CA PHE NGUYEN CHAT 250G]]>
+      </CalcData>
+      <Data>
+        <Object Reference="">
+          <DataType>0</DataType>
+          <Default>
+            <![CDATA[CA PHE NGUYEN CHAT 250G]]>
+          </Default>
+          <MaxNoOfChars>23</MaxNoOfChars>
+        </Object>
+      </Data>
+      <Text>
+        <Font>
+          <Pitch>15</Pitch>
+        </Font>
+      </Text>
+    </Field>
+    <Field Name="ExpDate">
+      <FldType>FixedText</FldType>
+      <X>200</X>
+      <Y>1000</Y>
+      <W>2800</W>
+      <H>500</H>
+      <Ln>1</Ln>
+      <CalcData>
+        <![CDATA[{EXPIRY:+365d}]]>
+      </CalcData>
+      <Data>
+        <Object Reference="" Static="0">
+          <DataType>0</DataType>
+          <Default>
+            <![CDATA[{EXPIRY:+365d}]]>
+          </Default>
+          <VarText>
+            <UserEnterData>
+              <![CDATA[{EXPIRY:+365d}]]>
+            </UserEnterData>
+            <OffsetDate>
+              <DefaultOffset>365</DefaultOffset>
+              <DateMask>DD/MM/YYYY</DateMask>
+            </OffsetDate>
+          </VarText>
+        </Object>
+      </Data>
+      <Text>
+        <Font>
+          <Pitch>13</Pitch>
+        </Font>
+      </Text>
+    </Field>
+    <Field Name="Barcode128">
+      <FldType>Barcode</FldType>
+      <X>200</X>
+      <Y>1800</Y>
+      <W>4000</W>
+      <H>1400</H>
+      <Ln>1</Ln>
+      <CalcData>
+        <![CDATA[LOT20261018]]>
+      </CalcData>
+      <Data>
+        <Object Reference="">
+          <DataType>0</DataType>
+          <Default>
+            <![CDATA[LOT20261018]]>
+          </Default>
+        </Object>
+      </Data>
+      <Barcode>
+        <Symbology>Code128</Symbology>
+        <Mag>2</Mag>
+        <BcH>50</BcH>
+        <HR>1</HR>
+        <HRPos>Below</HRPos>
+      </Barcode>
+    </Field>
+  </SubImage>
+  <GenericSettings>
+    <ImageMapping>
+      <Map SubIMageRef="1">1</Map>
+    </ImageMapping>
+  </GenericSettings>
+</ImageDesign>

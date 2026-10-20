@@ -43,6 +43,40 @@ function createWindow() {
   });
 }
 
+// Helper đọc nội dung file hỗ trợ tự động giải mã UTF-16LE có BOM/không BOM và UTF-8
+function readCiffFile(filePath) {
+  const buf = fs.readFileSync(filePath);
+  let content = '';
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    content = buf.toString('utf16le');
+  } else if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    content = buf.swap16().toString('utf16le');
+  } else if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+    content = buf.subarray(3).toString('utf8');
+  } else {
+    let nullCount = 0;
+    const checkLen = Math.min(buf.length, 200);
+    for (let i = 1; i < checkLen; i += 2) {
+      if (buf[i] === 0) nullCount++;
+    }
+    content = nullCount > checkLen / 4 ? buf.toString('utf16le') : buf.toString('utf8');
+  }
+  if (content.charCodeAt(0) === 0xfeff) {
+    content = content.slice(1);
+  }
+  return content;
+}
+
+// Helper ghi file CIFF chuẩn UTF-16LE có BOM theo đặc tả Videojet / CLARiSOFT
+function getCiffBuffer(content) {
+  if (content.includes('encoding="UTF-16"') || content.includes('encoding="utf-16"')) {
+    const bom = Buffer.from([0xff, 0xfe]);
+    const body = Buffer.from(content, 'utf16le');
+    return Buffer.concat([bom, body]);
+  }
+  return Buffer.from(content, 'utf8');
+}
+
 // IPC Handlers
 ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content }) => {
   const result = await dialog.showSaveDialog(mainWindow, {
@@ -56,7 +90,7 @@ ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content }) => {
   });
 
   if (!result.canceled && result.filePath) {
-    fs.writeFileSync(result.filePath, content, 'utf8');
+    fs.writeFileSync(result.filePath, getCiffBuffer(content));
     return { success: true, filePath: result.filePath };
   }
   return { success: false, canceled: true };
@@ -74,7 +108,7 @@ ipcMain.handle('dialog:openCiff', async () => {
 
   if (!result.canceled && result.filePaths.length > 0) {
     const filePath = result.filePaths[0];
-    const content = fs.readFileSync(filePath, 'utf8');
+    const content = readCiffFile(filePath);
     return { success: true, filePath, content, fileName: path.basename(filePath) };
   }
   return { success: false, canceled: true };
@@ -115,14 +149,16 @@ ipcMain.handle('usb:writeDirectly', async (event, { driveLetter, jobCode, ciffCo
     const jobsDir = path.join(driveLetter, 'JOBS');
     const jobsPath = path.join(jobsDir, filename);
 
+    const buffer = getCiffBuffer(ciffContent);
+
     // 1. Ghi tại thư mục gốc
-    fs.writeFileSync(rootPath, ciffContent, 'utf8');
+    fs.writeFileSync(rootPath, buffer);
 
     // 2. Ghi tại thư mục /JOBS/
     if (!fs.existsSync(jobsDir)) {
       fs.mkdirSync(jobsDir, { recursive: true });
     }
-    fs.writeFileSync(jobsPath, ciffContent, 'utf8');
+    fs.writeFileSync(jobsPath, buffer);
 
     return { success: true, rootPath, jobsPath };
   } catch (err) {
