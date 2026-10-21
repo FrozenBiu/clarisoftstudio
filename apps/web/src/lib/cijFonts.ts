@@ -239,10 +239,17 @@ export function calculateFieldTextBounds(
   fontFace?: string,
   fontSizePtOrDots?: number,
   isCij?: boolean,
-  bold: boolean = false
+  bold: boolean = false,
+  widthPercentage: number = 100
 ): { widthMm: number; heightMm: number; dots?: number } {
+  const scale = (widthPercentage && widthPercentage > 0 ? widthPercentage : 100) / 100;
+
   if (isCij) {
-    return calculateCijTextBounds(content, fontFace);
+    const cijBounds = calculateCijTextBounds(content, fontFace);
+    return {
+      ...cijBounds,
+      widthMm: Math.max(1, Number((cijBounds.widthMm * scale).toFixed(2)))
+    };
   }
 
   // Đối với máy TrueType (DataFlex 6330, TT, Laser...)
@@ -251,7 +258,8 @@ export function calculateFieldTextBounds(
   // Tỷ lệ 1.147 chuẩn xác với phần mềm gốc CLARiSOFT (20pt -> 8.09mm)
   const heightMm = Number((pt * mmPerPt * 1.147).toFixed(2));
 
-  const widthMm = measureTextWidthMm(content, fontFace || 'Arial', pt, bold);
+  const baseWidthMm = measureTextWidthMm(content, fontFace || 'Arial', pt, bold);
+  const widthMm = Number((baseWidthMm * scale).toFixed(2));
 
   return {
     widthMm: Math.max(1, widthMm),

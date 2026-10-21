@@ -26,16 +26,32 @@ function createWindow() {
 
   mainWindow.removeMenu();
 
-  const isDev = process.env.NODE_ENV === 'development';
+  const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
   const distHtml = path.join(__dirname, '../dist/index.html');
+  const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
 
   if (isDev) {
-    const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
-    mainWindow.loadURL(devServerUrl);
+    // Development mode: Kết nối trực tiếp vào Vite Dev Server để nhận Hot Reload (HMR) tức thì khi sửa code
+    mainWindow.loadURL(devServerUrl).catch((err) => {
+      console.warn('Không thể kết nối Vite Dev Server, fallback về distHtml:', err.message);
+      if (fs.existsSync(distHtml)) {
+        mainWindow.loadFile(distHtml);
+      }
+    });
+
+    // Cho phép phím tắt F5 hoặc Ctrl+R để tải lại trang, F12 hoặc Ctrl+Shift+I để mở DevTools khi phát triển
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if ((input.control && input.key.toLowerCase() === 'r') || input.key === 'F5') {
+        mainWindow.reload();
+      }
+      if ((input.control && input.shift && input.key.toLowerCase() === 'i') || input.key === 'F12') {
+        mainWindow.webContents.toggleDevTools();
+      }
+    });
   } else if (fs.existsSync(distHtml)) {
     mainWindow.loadFile(distHtml);
   } else {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173');
+    mainWindow.loadURL(devServerUrl);
   }
 
   mainWindow.on('closed', () => {
@@ -164,6 +180,62 @@ ipcMain.handle('usb:writeDirectly', async (event, { driveLetter, jobCode, ciffCo
   } catch (err) {
     return { success: false, error: err.message };
   }
+});
+
+// Cache for system fonts
+let cachedSystemFonts = null;
+
+function getFallbackFonts() {
+  return [
+    'Arial',
+    'Calibri',
+    'Cambria',
+    'Candara',
+    'Comic Sans MS',
+    'Consolas',
+    'Courier New',
+    'Franklin Gothic Medium',
+    'Georgia',
+    'Impact',
+    'Lucida Console',
+    'Microsoft Sans Serif',
+    'Palatino Linotype',
+    'Segoe UI',
+    'Swiss 721',
+    'Tahoma',
+    'Times New Roman',
+    'Trebuchet MS',
+    'Verdana'
+  ];
+}
+
+// Get all installed fonts on the operating system
+ipcMain.handle('system:getFonts', async () => {
+  if (cachedSystemFonts && cachedSystemFonts.length > 0) {
+    return cachedSystemFonts;
+  }
+
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      const cmd = 'powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; [System.Drawing.FontFamily]::Families.Name"';
+      exec(cmd, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
+        if (!err && stdout && stdout.trim()) {
+          const list = stdout
+            .split(/\r?\n/)
+            .map(s => s.trim())
+            .filter(Boolean);
+          if (list.length > 0) {
+            cachedSystemFonts = Array.from(new Set(list));
+            resolve(cachedSystemFonts);
+            return;
+          }
+        }
+        resolve(getFallbackFonts());
+      });
+    } else {
+      resolve(getFallbackFonts());
+    }
+  });
 });
 
 app.whenReady().then(() => {

@@ -1,0 +1,103 @@
+import { useState, RefObject } from 'react';
+import { CiffDocument, CiffField } from '@claritysoft/ciff-engine';
+import { DragStartInfo } from '../types/canvas';
+
+interface UseCanvasDragOptions {
+  containerRef: RefObject<HTMLDivElement | null>;
+  zoom: number;
+  snapToGrid: boolean;
+  mmToPx: number;
+  doc: CiffDocument | null;
+  selectedFieldIds: string[];
+  onUpdateField: (field: CiffField) => void;
+  onUpdateFields?: (fields: CiffField[]) => void;
+  onCursorMove?: (xMm: number, yMm: number) => void;
+}
+
+export function useCanvasDrag({
+  containerRef,
+  zoom,
+  snapToGrid,
+  mmToPx,
+  doc,
+  selectedFieldIds,
+  onUpdateField,
+  onUpdateFields,
+  onCursorMove
+}: UseCanvasDragOptions) {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragStart, setDragStart] = useState<DragStartInfo | null>(null);
+
+  const startDrag = (field: CiffField, clientX: number, clientY: number) => {
+    setDraggingId(field.id);
+    if (!doc) return;
+
+    // Nếu trường đang kéo thuộc danh sách được chọn -> kéo toàn bộ nhóm được chọn
+    const isSelectedGroup = selectedFieldIds.includes(field.id);
+    const targetFields = isSelectedGroup
+      ? doc.fields.filter((f) => selectedFieldIds.includes(f.id))
+      : [field];
+
+    setDragStart({
+      x: clientX,
+      y: clientY,
+      items: targetFields.map((f) => ({
+        id: f.id,
+        origX: f.xMm,
+        origY: f.yMm
+      }))
+    });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const container = containerRef.current;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const rawX = (e.clientX - rect.left - 28 + container.scrollLeft) / (mmToPx * zoom);
+      const rawY = (e.clientY - rect.top - 28 + container.scrollTop) / (mmToPx * zoom);
+      const curX = Math.round(rawX);
+      const curY = Math.round(rawY);
+      onCursorMove?.(curX, curY);
+    }
+
+    if (draggingId && dragStart && doc) {
+      let deltaX = (e.clientX - dragStart.x) / (mmToPx * zoom);
+      let deltaY = (e.clientY - dragStart.y) / (mmToPx * zoom);
+
+      if (snapToGrid) {
+        deltaX = Math.round(deltaX * 2) / 2; // Snap 0.5mm
+        deltaY = Math.round(deltaY * 2) / 2;
+      }
+
+      const updated = dragStart.items
+        .map((item) => {
+          const f = doc.fields.find((field) => field.id === item.id);
+          if (!f) return null;
+          const newX = Number((item.origX + deltaX).toFixed(2));
+          const newY = Number((item.origY + deltaY).toFixed(2));
+          return { ...f, xMm: newX, yMm: newY };
+        })
+        .filter((f): f is CiffField => !!f);
+
+      if (updated.length > 0) {
+        if (onUpdateFields && updated.length > 1) {
+          onUpdateFields(updated);
+        } else {
+          updated.forEach((f) => onUpdateField(f));
+        }
+      }
+    }
+  };
+
+  const handleMouseUp = () => {
+    setDraggingId(null);
+    setDragStart(null);
+  };
+
+  return {
+    draggingId,
+    startDrag,
+    handleMouseMove,
+    handleMouseUp
+  };
+}

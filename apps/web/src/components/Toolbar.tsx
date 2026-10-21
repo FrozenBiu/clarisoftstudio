@@ -73,8 +73,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         id: `TXT_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
         type: 'TEXT_FIXED',
+        textCategory: 'Fixed Text',
         rotation: 0,
         content,
+        defaultText: content,
         ...params
       };
       onAddField(f);

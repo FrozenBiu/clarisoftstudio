@@ -11,6 +11,7 @@ export interface ElectronAPI {
   openCiff: () => Promise<{ success: boolean; filePath?: string; content?: string; fileName?: string; canceled?: boolean }>;
   detectUsbDrives: () => Promise<UsbDriveInfo[]>;
   writeToUsb: (options: { driveLetter: string; jobCode: string; ciffContent: string }) => Promise<{ success: boolean; rootPath?: string; jobsPath?: string; error?: string }>;
+  getSystemFonts?: () => Promise<string[]>;
 }
 
 declare global {

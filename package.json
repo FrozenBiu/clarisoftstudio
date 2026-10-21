@@ -5,9 +5,11 @@
   "description": "Next-Gen CLARiSOFT Industrial Message Designer & USB Exporter",
   "scripts": {
     "build": "pnpm --filter ./packages/* --filter ./apps/* build",
+    "typecheck": "pnpm --filter \"@claritysoft/*\" --filter web typecheck",
     "test": "pnpm --filter ./packages/* test",
     "dev": "pnpm --filter web dev",
     "electron": "pnpm --filter web electron:dev",
+    "electron:dev": "pnpm --filter web electron:dev",
     "electron:start": "pnpm --filter web electron:start",
     "memory:start": "pnpm dlx @agentmemory/agentmemory@latest",
     "memory:mcp": "pnpm dlx @agentmemory/mcp"

@@ -3,6 +3,7 @@ import { Settings, Sliders, Type, Barcode, Shapes, Maximize2, AlertTriangle } fr
 import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../lib/coderProfiles';
 import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
+import { useSystemFonts } from '../hooks/useSystemFonts';
 
 interface PropertyInspectorProps {
   field: CiffField | null;
@@ -24,6 +25,7 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   coderModel,
   targetPrinter
 }) => {
+  const systemFonts = useSystemFonts();
   if (!field) {
     return (
       <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 p-6 flex flex-col items-center justify-center text-center text-slate-500 select-none text-[13px]">
@@ -47,7 +49,7 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   const boundW = isRotated ? field.heightMm : field.widthMm;
   const boundH = isRotated ? field.widthMm : field.heightMm;
 
-  const isOutOfBounds = targetPrinter && (
+  const isOutOfBounds = !field.nonPrinted && targetPrinter && (
     field.xMm < -0.05 ||
     field.yMm < -0.05 ||
     (field.xMm + boundW) > (targetPrinter.printheadWidthMm + 0.05) ||
@@ -177,33 +179,57 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         {/* Text Specific Settings */}
         {(field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-              Thuộc Tính Văn Bản (Text)
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Thuộc Tính Văn Bản (Text)
+              </label>
+              {(field as TextField).textCategory && (
+                <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 font-semibold rounded">
+                  {(field as TextField).textCategory}
+                </span>
+              )}
+            </div>
 
             <div>
-              <span className="text-[12px] text-slate-600 block mb-1">Nội dung hiển thị</span>
-              <textarea
-                rows={2}
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[12px] text-slate-600 block">Nội dung hiển thị</span>
+                {(field as TextField).textCategory === 'Merge Field' && (
+                  <button
+                    onClick={onOpenModal}
+                    className="text-[11px] text-blue-600 hover:underline font-medium"
+                  >
+                    Cấu hình Merge...
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                disabled={(field as TextField).textCategory === 'Merge Field'}
                 value={(field as TextField).content}
                 onChange={e => {
-                  const newContent = e.target.value;
+                  const newContent = e.target.value.replace(/[\r\n]+/g, ' ');
                   const isCij = isCijCoder(coderModel);
                   const currentFont = (field as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
                   const currentPtOrDots = isCij
                     ? ((field as TextField).fontSizeDots || 5)
                     : ((field as TextField).fontSizePt || 11);
-                  const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(field as TextField).bold);
+                  const widthPct = (field as TextField).widthPercentage || 100;
+                  const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(field as TextField).bold, widthPct);
 
                   onChange({
                     ...field,
                     content: newContent,
+                    defaultText: newContent,
                     widthMm: bounds.widthMm,
                     heightMm: bounds.heightMm,
                     ...(isCij ? { fontSizeDots: bounds.dots } : {})
                   } as TextField);
                 }}
-                className="w-full bg-white border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none"
+                className={`w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] focus:outline-none ${
+                  (field as TextField).textCategory === 'Merge Field'
+                    ? 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                    : 'bg-white text-slate-800'
+                }`}
               />
             </div>
 
@@ -219,7 +245,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     const currentPtOrDots = isCij
                       ? ((field as TextField).fontSizeDots || 5)
                       : ((field as TextField).fontSizePt || 11);
-                    const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(field as TextField).bold);
+                    const widthPct = (field as TextField).widthPercentage || 100;
+                    const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(field as TextField).bold, widthPct);
 
                     onChange({
                       ...field,
@@ -238,12 +265,17 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                       </option>
                     ))
                   ) : (
-                    <>
-                      <option value="Arial">Arial</option>
-                      <option value="Courier">Courier</option>
-                      <option value="Swiss 721">Swiss 721</option>
-                      <option value="Times New Roman">Times New Roman</option>
-                    </>
+                    (() => {
+                      const currentFace = (field as TextField).fontFace;
+                      const fontsToRender = currentFace && !systemFonts.includes(currentFace)
+                        ? [currentFace, ...systemFonts]
+                        : systemFonts;
+                      return fontsToRender.map(f => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ));
+                    })()
                   )}
                 </select>
 

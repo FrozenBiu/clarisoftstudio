@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveCiff: (options) => ipcRenderer.invoke('dialog:saveCiff', options),
   openCiff: () => ipcRenderer.invoke('dialog:openCiff'),
   detectUsbDrives: () => ipcRenderer.invoke('usb:detectDrives'),
-  writeToUsb: (options) => ipcRenderer.invoke('usb:writeDirectly', options)
+  writeToUsb: (options) => ipcRenderer.invoke('usb:writeDirectly', options),
+  getSystemFonts: () => ipcRenderer.invoke('system:getFonts')
 });

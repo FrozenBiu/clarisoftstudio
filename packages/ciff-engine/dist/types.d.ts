@@ -14,9 +14,24 @@ export interface BaseField {
     heightMm: number;
     rotation: FieldRotation;
     inverse?: boolean;
+    nonPrinted?: boolean;
+}
+export type TextCategoryType = 'Fixed Text' | 'User Entered Text' | 'Merge Field';
+export type PromptValueType = 'Default Value' | 'Blank' | 'Last Value';
+export interface UserEnteredConfig {
+    charactersAllowed?: 'Any Characters' | 'Numeric Only' | 'Alphanumeric Only';
+    promptMessage?: string;
+    promptValue?: PromptValueType;
+    promptAtCoder?: boolean;
+    maxChars?: number;
+    fixedLength?: boolean;
+}
+export interface MergeFieldConfig {
+    sourceFieldIds: string[];
 }
 export interface TextField extends BaseField {
     type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
+    textCategory?: TextCategoryType;
     fontFace: string;
     fontSizeDots: number;
     fontSizePt?: number;
@@ -24,6 +39,10 @@ export interface TextField extends BaseField {
     bold?: boolean;
     italic?: boolean;
     content: string;
+    defaultText?: string;
+    widthPercentage?: number;
+    userEnteredConfig?: UserEnteredConfig;
+    mergeConfig?: MergeFieldConfig;
     variableConfig?: {
         source: VariableSource;
         formatString?: string;

@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import { CiffField, TextField, BarcodeField, GraphicField, TextCategoryType, PromptValueType } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../../lib/coderProfiles';
 import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../../lib/cijFonts';
-import { isFieldNameDuplicate } from '../../lib/fieldUtils';
+import { isFieldNameDuplicate, evaluateMergeField } from '../../lib/fieldUtils';
+import { FieldMergerModal } from './FieldMergerModal';
+import { useSystemFonts } from '../../hooks/useSystemFonts';
 import { toast } from 'sonner';
 
 interface FieldPropertiesModalProps {
@@ -25,9 +27,11 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const [activeTab, setActiveTab] = useState<'text' | 'font' | 'general' | 'barcode'>('text');
   const [draftField, setDraftField] = useState<CiffField | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isMergerOpen, setIsMergerOpen] = useState<boolean>(false);
   const modalRef = useRef<HTMLDivElement>(null);
   const prevFieldIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
+  const systemFonts = useSystemFonts();
 
   useEffect(() => {
     if (isOpen && field) {
@@ -240,144 +244,301 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
         {/* Tab Content */}
         <div className="p-4 bg-[#f8f9fa] min-h-[380px] max-h-[75vh] overflow-y-auto text-[13px] space-y-3">
           {/* TEXT TAB (Screenshot 7_1) */}
-          {activeTab === 'text' && isText && (
-            <div className="space-y-3">
-              <div>
-                <span className="text-slate-600 text-xs block mb-1">Preview</span>
-                <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[14px] text-slate-800 rounded min-h-[36px] flex items-center">
-                  {(draftField as TextField).content}
-                </div>
-              </div>
+          {activeTab === 'text' && isText && (() => {
+            const tf = draftField as TextField;
+            const currentCategory: TextCategoryType =
+              tf.textCategory || (tf.type === 'TEXT_FIXED' ? 'Fixed Text' : 'User Entered Text');
+            const isUserEntered = currentCategory === 'User Entered Text';
+            const isMerge = currentCategory === 'Merge Field';
 
-              <div className="grid grid-cols-2 gap-4">
+            const userConf = tf.userEnteredConfig || {
+              charactersAllowed: 'Any Characters',
+              promptMessage: '',
+              promptValue: 'Default Value',
+              promptAtCoder: true
+            };
+
+            return (
+              <div className="space-y-3">
+                {/* Preview */}
                 <div>
-                  <span className="text-slate-600 text-xs block mb-1">Type</span>
-                  <select
-                    value={draftField.type}
-                    onChange={e => setDraftField({ ...draftField, type: e.target.value as any })}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
-                  >
-                    <option value="TEXT_FIXED">Fixed Text</option>
-                    <option value="TEXT_VARIABLE">Variable Text</option>
-                  </select>
+                  <span className="text-slate-600 text-xs block mb-1">Preview</span>
+                  <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[14px] text-slate-800 rounded min-h-[36px] flex items-center overflow-x-auto whitespace-nowrap">
+                    {tf.content}
+                  </div>
                 </div>
 
+                {/* Type & Maximum Number of Characters */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">Type</span>
+                    <select
+                      value={currentCategory}
+                      onChange={(e) => {
+                        const nextCat = e.target.value as TextCategoryType;
+                        const nextType = nextCat === 'Fixed Text' ? 'TEXT_FIXED' : 'TEXT_VARIABLE';
+                        let nextContent = tf.content;
+                        let mergeConf = tf.mergeConfig;
+
+                        if (nextCat === 'Merge Field') {
+                          mergeConf = tf.mergeConfig || { sourceFieldIds: [] };
+                          nextContent = evaluateMergeField(
+                            { ...tf, textCategory: nextCat, mergeConfig: mergeConf },
+                            existingFields
+                          );
+                        } else if (nextCat === 'User Entered Text') {
+                          if (!tf.userEnteredConfig) {
+                            tf.userEnteredConfig = {
+                              charactersAllowed: 'Any Characters',
+                              promptMessage: '',
+                              promptValue: 'Default Value',
+                              promptAtCoder: true
+                            };
+                          }
+                        }
+
+                        const isCij = isCijCoder(coderModel);
+                        const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
+                        const currentPtOrDots = isCij
+                          ? tf.fontSizeDots || 5
+                          : tf.fontSizePt || 11;
+                        const bounds = calculateFieldTextBounds(
+                          nextContent,
+                          currentFont,
+                          currentPtOrDots,
+                          isCij,
+                          !!tf.bold
+                        );
+
+                        setDraftField({
+                          ...tf,
+                          type: nextType,
+                          textCategory: nextCat,
+                          content: nextContent,
+                          defaultText: tf.defaultText || tf.content,
+                          mergeConfig: mergeConf,
+                          widthMm: bounds.widthMm,
+                          heightMm: bounds.heightMm,
+                          ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                        });
+                      }}
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
+                    >
+                      <option value="Fixed Text">Fixed Text</option>
+                      <option value="User Entered Text">User Entered Text</option>
+                      <option value="Merge Field">Merge Field</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">Maximum Number of Characters</span>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="number"
+                        min="1"
+                        max="256"
+                        value={userConf.maxChars || tf.content?.length || 12}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10) || 12;
+                          setDraftField({
+                            ...tf,
+                            userEnteredConfig: {
+                              ...userConf,
+                              maxChars: val
+                            }
+                          });
+                        }}
+                        className="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800 focus:outline-none"
+                      />
+                      <label className="flex items-center gap-1.5 text-[13px] font-normal text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={!!userConf.fixedLength}
+                          onChange={(e) => {
+                            setDraftField({
+                              ...tf,
+                              userEnteredConfig: {
+                                ...userConf,
+                                fixedLength: e.target.checked
+                              }
+                            });
+                          }}
+                          className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer"
+                        />
+                        <span>Fixed Length</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Default Text */}
                 <div>
-                  <span className="text-slate-600 text-xs block mb-1">Maximum Number of Characters</span>
-                  <div className="flex items-center gap-2">
+                  <span className="text-slate-600 text-xs block mb-1">Default Text</span>
+                  <div className="flex gap-2">
                     <input
-                      type="number"
-                      defaultValue={(draftField as TextField).content?.length || 10}
-                      className="w-16 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono"
+                      type="text"
+                      disabled={isMerge}
+                      value={tf.content}
+                      onChange={(e) => {
+                        const newContent = e.target.value;
+                        const isCij = isCijCoder(coderModel);
+                        const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
+                        const currentPtOrDots = isCij
+                          ? tf.fontSizeDots || 5
+                          : tf.fontSizePt || 11;
+                        const bounds = calculateFieldTextBounds(
+                          newContent,
+                          currentFont,
+                          currentPtOrDots,
+                          isCij,
+                          !!tf.bold,
+                          tf.widthPercentage || 100
+                        );
+                        setDraftField({
+                          ...tf,
+                          content: newContent,
+                          defaultText: newContent,
+                          widthMm: bounds.widthMm,
+                          heightMm: bounds.heightMm,
+                          ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                        } as TextField);
+                      }}
+                      className={`flex-1 border border-slate-300 rounded px-2.5 py-1 text-xs font-mono text-slate-800 ${
+                        isMerge ? 'bg-slate-100 cursor-not-allowed opacity-80' : 'bg-white'
+                      }`}
                     />
-                    <label className="flex items-center gap-1 text-xs text-slate-600">
-                      <input type="checkbox" className="w-3 h-3 text-blue-600 rounded" />
-                      Fixed Length
+                    {isMerge && (
+                      <button
+                        type="button"
+                        onClick={() => setIsMergerOpen(true)}
+                        className="px-4 py-1 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded text-xs text-slate-800 font-medium shadow-sm transition-colors whitespace-nowrap"
+                      >
+                        Merge...
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* User Entered Data Section */}
+                <div className={!isUserEntered ? 'opacity-40 pointer-events-none select-none' : ''}>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="font-medium text-slate-700 text-xs">User Entered Data</span>
+                    <div className="flex-1 h-px bg-slate-300" />
+                  </div>
+                  <div className="pl-2 space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-slate-600 w-32">Characters Allowed:</span>
+                      <select
+                        disabled={!isUserEntered}
+                        value={userConf.charactersAllowed || 'Any Characters'}
+                        onChange={(e) => {
+                          setDraftField({
+                            ...tf,
+                            userEnteredConfig: {
+                              ...userConf,
+                              charactersAllowed: e.target.value as any
+                            }
+                          });
+                        }}
+                        className="bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-800"
+                      >
+                        <option value="Any Characters">Any Characters</option>
+                        <option value="Numeric Only">Numeric Only</option>
+                        <option value="Alphanumeric Only">Alphanumeric Only</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-xs text-slate-600">Prompt Message:</span>
+                      <input
+                        type="text"
+                        disabled={!isUserEntered}
+                        placeholder="Câu nhắc nhở trên máy in..."
+                        value={userConf.promptMessage || ''}
+                        onChange={(e) => {
+                          setDraftField({
+                            ...tf,
+                            userEnteredConfig: {
+                              ...userConf,
+                              promptMessage: e.target.value
+                            }
+                          });
+                        }}
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
+                      />
+                    </div>
+
+                    {/* Prompt Value Radios */}
+                    <div>
+                      <span className="text-xs text-slate-600 block mb-1">Prompt Value:</span>
+                      <div className="flex items-center gap-5 text-xs text-slate-700">
+                        {(['Default Value', 'Blank', 'Last Value'] as PromptValueType[]).map((val) => (
+                          <label key={val} className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="promptValue"
+                              disabled={!isUserEntered}
+                              checked={(userConf.promptValue || 'Default Value') === val}
+                              onChange={() => {
+                                setDraftField({
+                                  ...tf,
+                                  userEnteredConfig: {
+                                    ...userConf,
+                                    promptValue: val
+                                  }
+                                });
+                              }}
+                              className="text-blue-600 focus:ring-0"
+                            />
+                            <span>{val}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        disabled={!isUserEntered}
+                        checked={userConf.promptAtCoder !== false}
+                        onChange={(e) => {
+                          setDraftField({
+                            ...tf,
+                            userEnteredConfig: {
+                              ...userConf,
+                              promptAtCoder: e.target.checked
+                            }
+                          });
+                        }}
+                        className="w-3.5 h-3.5 text-blue-600 rounded"
+                      />
+                      Prompt at Coder
                     </label>
                   </div>
                 </div>
               </div>
-
-              <div>
-                <span className="text-slate-600 text-xs block mb-1">Default Text</span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={(draftField as TextField).content}
-                    onChange={e => {
-                      const newContent = e.target.value;
-                      const isCij = isCijCoder(coderModel);
-                      const currentFont = (draftField as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
-                      const currentPtOrDots = isCij
-                        ? ((draftField as TextField).fontSizeDots || 5)
-                        : ((draftField as TextField).fontSizePt || 11);
-                      const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(draftField as TextField).bold);
-                      setDraftField({
-                        ...draftField,
-                        content: newContent,
-                        widthMm: bounds.widthMm,
-                        heightMm: bounds.heightMm,
-                        ...(isCij ? { fontSizeDots: bounds.dots } : {})
-                      } as TextField);
-                    }}
-                    className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
-                  />
-                  <button
-                    onClick={() => toast.info('International Data / UTF-8')}
-                    className="px-2 py-0.5 bg-white border border-slate-300 rounded text-xs text-slate-700 hover:bg-slate-100 shadow-sm"
-                  >
-                    International Data
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <span className="text-slate-600 text-xs block mb-1">Justification</span>
-                  <select className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800">
-                    <option value="LEFT">Left Justified</option>
-                    <option value="CENTER">Center</option>
-                    <option value="RIGHT">Right Justified</option>
-                  </select>
-                </div>
-                <div>
-                  <span className="text-slate-600 text-xs block mb-1">Pad Character</span>
-                  <input
-                    type="text"
-                    maxLength={1}
-                    className="w-10 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-center"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">User Entered Data</span>
-                  <div className="flex-1 h-px bg-slate-300" />
-                </div>
-                <div className="pl-2 space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-slate-600 w-28">Characters Allowed:</span>
-                    <select className="bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-800">
-                      <option>Any Characters</option>
-                      <option>Numeric Only</option>
-                      <option>Alphanumeric Only</option>
-                    </select>
-                  </div>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                    <input type="checkbox" defaultChecked className="w-3.5 h-3.5 text-blue-600 rounded" />
-                    Prompt at Coder
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Checksum Calculation</span>
-                  <div className="flex-1 h-px bg-slate-300" />
-                </div>
-                <select className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800">
-                  <option value="NONE">NONE</option>
-                  <option value="MOD10">Modulo 10</option>
-                  <option value="MOD11">Modulo 11</option>
-                </select>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* FONT TAB (Screenshot 7_2 & Screenshot 4) */}
           {activeTab === 'font' && isText && (
             <div className="space-y-4">
               <div>
                 <span className="text-slate-600 text-xs block mb-1">Preview</span>
-                <div
-                  style={{
-                    fontFamily: (draftField as TextField).fontFace || 'Arial',
-                    fontWeight: (draftField as TextField).bold ? 'bold' : 'normal'
-                  }}
-                  className="w-full bg-slate-100 border border-slate-300 p-2 text-[20px] text-slate-800 rounded min-h-[44px] flex items-center justify-center font-sans tracking-wide"
-                >
-                  AaBbCc
+                <div className="w-full bg-slate-100 border border-slate-300 p-2 min-h-[44px] flex items-center justify-center overflow-hidden">
+                  <span
+                    style={{
+                      fontFamily: (draftField as TextField).fontFace || 'Arial',
+                      fontWeight: (draftField as TextField).bold ? 'bold' : 'normal',
+                      transform: ((draftField as TextField).widthPercentage && (draftField as TextField).widthPercentage !== 100)
+                        ? `scaleX(${((draftField as TextField).widthPercentage || 100) / 100})`
+                        : undefined,
+                      display: 'inline-block'
+                    }}
+                    className="text-[20px] text-slate-800 font-sans tracking-wide"
+                  >
+                    AaBbCc
+                  </span>
                 </div>
               </div>
 
@@ -393,7 +554,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       const currentPtOrDots = isCij
                         ? ((draftField as TextField).fontSizeDots || 5)
                         : ((draftField as TextField).fontSizePt || 11);
-                      const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(draftField as TextField).bold);
+                      const widthPct = (draftField as TextField).widthPercentage || 100;
+                      const bounds = calculateFieldTextBounds(
+                        currentContent,
+                        val,
+                        currentPtOrDots,
+                        isCij,
+                        !!(draftField as TextField).bold,
+                        widthPct
+                      );
                       setDraftField({
                         ...draftField,
                         fontFace: val,
@@ -402,7 +571,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         ...(isCij ? { fontSizeDots: bounds.dots } : {})
                       } as TextField);
                     }}
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
                   >
                     {isCijCoder(coderModel) ? (
                       CIJ_FONTS.map(f => (
@@ -411,12 +580,17 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         </option>
                       ))
                     ) : (
-                      <>
-                        <option value="Arial">Arial</option>
-                        <option value="Courier">Courier</option>
-                        <option value="Swiss 721">Swiss 721</option>
-                        <option value="Times New Roman">Times New Roman</option>
-                      </>
+                      (() => {
+                        const currentFace = (draftField as TextField).fontFace;
+                        const fontsToRender = currentFace && !systemFonts.includes(currentFace)
+                          ? [currentFace, ...systemFonts]
+                          : systemFonts;
+                        return fontsToRender.map(f => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ));
+                      })()
                     )}
                   </select>
                 </div>
@@ -447,7 +621,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         const pt = parseFloat(e.target.value) || 1;
                         const currentContent = (draftField as TextField).content || 'DefaultText';
                         const currentFont = (draftField as TextField).fontFace || 'Arial';
-                        const bounds = calculateFieldTextBounds(currentContent, currentFont, pt, false, !!(draftField as TextField).bold);
+                        const widthPct = (draftField as TextField).widthPercentage || 100;
+                        const bounds = calculateFieldTextBounds(
+                          currentContent,
+                          currentFont,
+                          pt,
+                          false,
+                          !!(draftField as TextField).bold,
+                          widthPct
+                        );
                         setDraftField({
                           ...draftField,
                           fontSizePt: pt,
@@ -456,7 +638,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                           heightMm: bounds.heightMm
                         } as TextField);
                       }}
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800 focus:outline-none"
                     />
                   </div>
                 )}
@@ -472,16 +654,43 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     <span className="text-xs text-slate-600 block mb-1">Width Percentage</span>
                     <input
                       type="number"
-                      defaultValue={100}
-                      className="w-24 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono"
+                      min="10"
+                      max="1000"
+                      step="5"
+                      value={(draftField as TextField).widthPercentage ?? 100}
+                      onChange={e => {
+                        const val = parseInt(e.target.value, 10) || 100;
+                        const isCij = isCijCoder(coderModel);
+                        const currentContent = (draftField as TextField).content || 'DefaultText';
+                        const currentFont = (draftField as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
+                        const currentPtOrDots = isCij
+                          ? ((draftField as TextField).fontSizeDots || 5)
+                          : ((draftField as TextField).fontSizePt || 11);
+                        const bounds = calculateFieldTextBounds(
+                          currentContent,
+                          currentFont,
+                          currentPtOrDots,
+                          isCij,
+                          !!(draftField as TextField).bold,
+                          val
+                        );
+                        setDraftField({
+                          ...draftField,
+                          widthPercentage: val,
+                          widthMm: bounds.widthMm,
+                          heightMm: bounds.heightMm
+                        } as TextField);
+                      }}
+                      className="w-24 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-800 focus:outline-none"
                     />
                   </div>
                   <div>
                     <span className="text-xs text-slate-600 block mb-1">Height Percentage</span>
                     <input
                       type="number"
-                      defaultValue={100}
-                      className="w-24 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono"
+                      disabled
+                      value={100}
+                      className="w-24 bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-500 cursor-not-allowed select-none"
                     />
                   </div>
                 </div>
@@ -504,7 +713,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         const currentContent = (draftField as TextField).content || 'DefaultText';
                         const currentFont = (draftField as TextField).fontFace || 'Arial';
                         const currentPt = (draftField as TextField).fontSizePt || 11;
-                        const bounds = calculateFieldTextBounds(currentContent, currentFont, currentPt, isCij, newBold);
+                        const widthPct = (draftField as TextField).widthPercentage || 100;
+                        const bounds = calculateFieldTextBounds(
+                          currentContent,
+                          currentFont,
+                          currentPt,
+                          isCij,
+                          newBold,
+                          widthPct
+                        );
                         setDraftField({
                           ...draftField,
                           bold: newBold,
@@ -515,24 +732,6 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       className="w-3.5 h-3.5 text-blue-600 rounded"
                     />
                     Bold {isCijCoder(coderModel) && <span className="text-[11px] text-slate-400">(Không áp dụng cho máy CIJ)</span>}
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                    <input type="checkbox" className="w-3.5 h-3.5 text-blue-600 rounded" />
-                    Double Spaced
-                  </label>
-                </div>
-              </div>
-
-              <div className="p-2 border border-slate-200 bg-slate-50 rounded">
-                <span className="text-slate-600 text-xs block mb-1 font-medium">Text Direction</span>
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
-                    <input type="radio" name="direction" defaultChecked className="w-3.5 h-3.5 text-blue-600" />
-                    Render text left to right
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
-                    <input type="radio" name="direction" className="w-3.5 h-3.5 text-blue-600" />
-                    Render text right to left
                   </label>
                 </div>
               </div>
@@ -708,35 +907,38 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   <span className="font-medium text-slate-700 text-xs">Features</span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
-                <div className="grid grid-cols-2 gap-4 pl-2">
-                  <div className="space-y-1">
+                <div className="space-y-2 pl-2">
+                  <div className="flex items-center gap-6">
                     <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                      <input type="radio" name="printedStatus" defaultChecked className="w-3.5 h-3.5 text-blue-600" />
+                      <input
+                        type="radio"
+                        name="printedStatus"
+                        checked={!draftField.nonPrinted}
+                        onChange={() => setDraftField({ ...draftField, nonPrinted: false })}
+                        className="w-3.5 h-3.5 text-blue-600"
+                      />
                       Printed
                     </label>
                     <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                      <input type="radio" name="printedStatus" className="w-3.5 h-3.5 text-blue-600" />
+                      <input
+                        type="radio"
+                        name="printedStatus"
+                        checked={!!draftField.nonPrinted}
+                        onChange={() => setDraftField({ ...draftField, nonPrinted: true })}
+                        className="w-3.5 h-3.5 text-blue-600"
+                      />
                       Non-Printed
                     </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 pt-1">
-                      <input
-                        type="checkbox"
-                        checked={draftField.inverse}
-                        onChange={e => setDraftField({ ...draftField, inverse: e.target.checked })}
-                        className="w-3.5 h-3.5 text-blue-600 rounded"
-                      />
-                      Field Inverse
-                    </label>
                   </div>
-
-                  <div>
-                    <span className="text-xs text-slate-600 block mb-1">Field Transparency</span>
-                    <select className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800">
-                      <option value="Default">Default</option>
-                      <option value="Opaque">Opaque</option>
-                      <option value="Transparent">Transparent</option>
-                    </select>
-                  </div>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={draftField.inverse}
+                      onChange={e => setDraftField({ ...draftField, inverse: e.target.checked })}
+                      className="w-3.5 h-3.5 text-blue-600 rounded"
+                    />
+                    Field Inverse
+                  </label>
                 </div>
               </div>
             </div>
@@ -765,6 +967,46 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Field Merger Modal */}
+      <FieldMergerModal
+        isOpen={isMergerOpen}
+        currentFieldId={draftField.id}
+        initialSourceIds={(draftField as TextField).mergeConfig?.sourceFieldIds || []}
+        allFields={existingFields}
+        onClose={() => setIsMergerOpen(false)}
+        onConfirm={(selectedSourceIds) => {
+          const tf = draftField as TextField;
+          const newMergeConfig = { sourceFieldIds: selectedSourceIds };
+          const evaluated = evaluateMergeField(
+            { ...tf, textCategory: 'Merge Field', mergeConfig: newMergeConfig },
+            existingFields
+          );
+          const isCij = isCijCoder(coderModel);
+          const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
+          const currentPtOrDots = isCij
+            ? tf.fontSizeDots || 5
+            : tf.fontSizePt || 11;
+          const bounds = calculateFieldTextBounds(
+            evaluated,
+            currentFont,
+            currentPtOrDots,
+            isCij,
+            !!tf.bold
+          );
+
+          setDraftField({
+            ...tf,
+            textCategory: 'Merge Field',
+            mergeConfig: newMergeConfig,
+            content: evaluated,
+            defaultText: evaluated,
+            widthMm: bounds.widthMm,
+            heightMm: bounds.heightMm,
+            ...(isCij ? { fontSizeDots: bounds.dots } : {})
+          });
+        }}
+      />
     </div>
   );
 };

@@ -31,10 +31,29 @@ export interface BaseField {
   heightMm: number;
   rotation: FieldRotation;
   inverse?: boolean;
+  nonPrinted?: boolean; // Nếu true: trường không in (Non-Printed), dùng làm trường trung gian/dữ liệu nguồn
+}
+
+export type TextCategoryType = 'Fixed Text' | 'User Entered Text' | 'Merge Field';
+
+export type PromptValueType = 'Default Value' | 'Blank' | 'Last Value';
+
+export interface UserEnteredConfig {
+  charactersAllowed?: 'Any Characters' | 'Numeric Only' | 'Alphanumeric Only';
+  promptMessage?: string;
+  promptValue?: PromptValueType;
+  promptAtCoder?: boolean;
+  maxChars?: number;
+  fixedLength?: boolean;
+}
+
+export interface MergeFieldConfig {
+  sourceFieldIds: string[];
 }
 
 export interface TextField extends BaseField {
   type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
+  textCategory?: TextCategoryType;
   fontFace: string; // e.g. "Arial", "Courier", "Swiss 721"
   fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm cho CIJ)
   fontSizePt?: number; // Cỡ chữ theo pt cho TTO/TIJ (ví dụ: 11)
@@ -42,6 +61,10 @@ export interface TextField extends BaseField {
   bold?: boolean;
   italic?: boolean;
   content: string; // Nội dung tĩnh hoặc chuỗi định dạng
+  defaultText?: string;
+  widthPercentage?: number; // Tỷ lệ phóng to chiều rộng (%) (Mặc định 100)
+  userEnteredConfig?: UserEnteredConfig;
+  mergeConfig?: MergeFieldConfig;
   variableConfig?: {
     source: VariableSource;
     formatString?: string; // e.g. "DD/MM/YYYY" hoặc "HH:NN:SS" hoặc "JJJ"

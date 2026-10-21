@@ -1,1 +1,6 @@
 node_modules
+dist
+dist_usb_sample
+*.log
+.DS_Store
+Thumbs.db

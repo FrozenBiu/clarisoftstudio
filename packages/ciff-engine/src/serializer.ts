@@ -101,6 +101,7 @@ export class CiffSerializer {
           W: wHMM,
           H: hHMM,
           Ln: 1,
+          ...(tf.nonPrinted ? { NonPrinted: 1 } : {}),
           CalcData: { '__cdata': tf.content },
           Data: {
             Object: dataObject
@@ -121,6 +122,7 @@ export class CiffSerializer {
           W: wHMM,
           H: hHMM,
           Ln: 1,
+          ...(bf.nonPrinted ? { NonPrinted: 1 } : {}),
           CalcData: { '__cdata': bf.dataContent },
           Data: {
             Object: {
@@ -149,6 +151,7 @@ export class CiffSerializer {
         W: wHMM,
         H: hHMM,
         Ln: 1,
+        ...(gf.nonPrinted ? { NonPrinted: 1 } : {}),
         Graphic: {
           Primitive: {
             Shape: gf.shape || 'OUTLINE_BOX',
@@ -290,6 +293,7 @@ export class CiffSerializer {
       const rotation = CiffConverter.orientationToRotation(orientVal);
 
       const fldType = f.FldType || f['@_FldType'] || 'FixedText';
+      const isNonPrinted = f.NonPrinted === '1' || f.NonPrinted === 1 || f.Printed === '0' || f.Printed === 0;
 
       // Xử lý Barcode
       if (fldType === 'Barcode' || f.Barcode) {
@@ -304,6 +308,7 @@ export class CiffSerializer {
           widthMm,
           heightMm,
           rotation,
+          nonPrinted: isNonPrinted,
           symbology: bc.Symbology || 'Code128',
           mag: Number(bc.Mag || 2),
           barHeightDots: Number(bc.BcH || 50),
@@ -325,6 +330,7 @@ export class CiffSerializer {
           widthMm,
           heightMm,
           rotation,
+          nonPrinted: isNonPrinted,
           shape: prim.Shape || 'OUTLINE_BOX',
           lineWidthDots: Number(prim.LineW || 2)
         } as GraphicField;
@@ -358,6 +364,7 @@ export class CiffSerializer {
         heightMm,
         rotation,
         inverse: f.Inverse === '1' || f.Inverse === 1,
+        nonPrinted: isNonPrinted,
         fontFace: txt.Face || 'Arial',
         fontSizeDots,
         fontSizePt: pitch,
