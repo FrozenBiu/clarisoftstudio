@@ -8,6 +8,7 @@ interface MenuBarProps {
   onNewClick: () => void;
   onOpenCiff: () => void;
   onSaveCiff: () => void;
+  onSaveAsCiff?: () => void;
   onExportUsb: () => void;
   onOpenDownloadModal: () => void;
   onOpenOptionsModal: () => void;
@@ -27,6 +28,12 @@ interface MenuBarProps {
   onToggleToolbar?: () => void;
   zoom: number;
   onZoomChange: (z: number) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onOpenSubImagePreview?: () => void;
+  onOpenFilePropertiesModal?: () => void;
 }
 
 export const MenuBar: React.FC<MenuBarProps> = ({
@@ -34,10 +41,12 @@ export const MenuBar: React.FC<MenuBarProps> = ({
   onNewClick,
   onOpenCiff,
   onSaveCiff,
+  onSaveAsCiff,
   onExportUsb,
   onOpenDownloadModal,
   onOpenOptionsModal,
   onOpenPropertiesModal,
+  onOpenFilePropertiesModal,
   onDeleteSelected,
   onDuplicateSelected,
   onCutSelected,
@@ -51,7 +60,12 @@ export const MenuBar: React.FC<MenuBarProps> = ({
   selectedFieldIds = [],
   showToolbar,
   onToggleToolbar,
-  onZoomChange
+  onZoomChange,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onOpenSubImagePreview
 }) => {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
 
@@ -71,7 +85,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             File
           </button>
           {activeMenu === 'file' && (
-            <div className="absolute top-full left-0 mt-0.5 w-52 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-52 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
               <button
                 onClick={() => {
                   onNewClick();
@@ -109,7 +123,11 @@ export const MenuBar: React.FC<MenuBarProps> = ({
               <button
                 onClick={() => {
                   if (!doc) return;
-                  onSaveCiff();
+                  if (onSaveAsCiff) {
+                    onSaveAsCiff();
+                  } else {
+                    onSaveCiff();
+                  }
                   closeMenu();
                 }}
                 disabled={!doc}
@@ -165,6 +183,20 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                 <span>Download...</span>
                 <span className="text-slate-400 text-xs">Ctrl+P</span>
               </button>
+              <div className="h-px bg-slate-200 my-1" />
+              <button
+                onClick={() => {
+                  if (!doc) return;
+                  if (onOpenFilePropertiesModal) onOpenFilePropertiesModal();
+                  closeMenu();
+                }}
+                disabled={!doc}
+                className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                  !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                }`}
+              >
+                <span>Properties...</span>
+              </button>
             </div>
           )}
         </div>
@@ -180,7 +212,34 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             Edit
           </button>
           {activeMenu === 'edit' && (
-            <div className="absolute top-full left-0 mt-0.5 w-52 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-52 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
+              <button
+                onClick={() => {
+                  onUndo?.();
+                  closeMenu();
+                }}
+                disabled={!doc || !canUndo}
+                className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                  !doc || !canUndo ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                }`}
+              >
+                <span>Undo</span>
+                <span className="text-slate-400 text-xs">Ctrl+Z</span>
+              </button>
+              <button
+                onClick={() => {
+                  onRedo?.();
+                  closeMenu();
+                }}
+                disabled={!doc || !canRedo}
+                className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                  !doc || !canRedo ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                }`}
+              >
+                <span>Redo</span>
+                <span className="text-slate-400 text-xs">Ctrl+Shift+Z</span>
+              </button>
+              <div className="h-px bg-slate-200 my-1" />
               <button
                 onClick={() => {
                   (onCutSelected || onDeleteSelected)();
@@ -262,7 +321,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             View
           </button>
           {activeMenu === 'view' && (
-            <div className="absolute top-full left-0 mt-0.5 w-48 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-48 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
               <button
                 onClick={() => {
                   onToggleToolbar?.();
@@ -272,6 +331,18 @@ export const MenuBar: React.FC<MenuBarProps> = ({
               >
                 <span>Toolbar</span>
                 <span>{showToolbar ? '✓' : ''}</span>
+              </button>
+              <button
+                onClick={() => {
+                  if (onOpenSubImagePreview) onOpenSubImagePreview();
+                  closeMenu();
+                }}
+                disabled={!doc}
+                className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
+                  !doc ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                }`}
+              >
+                <span>Sub Image Preview...</span>
               </button>
               <div className="h-px bg-slate-200 my-1" />
               <button
@@ -307,7 +378,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             Format
           </button>
           {activeMenu === 'format' && (
-            <div className="absolute top-full left-0 mt-0.5 w-60 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-60 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
               <button
                 onClick={() => {
                   onAlign('left');
@@ -436,7 +507,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             Tools
           </button>
           {activeMenu === 'tools' && (
-            <div className="absolute top-full left-0 mt-0.5 w-48 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-48 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
               <button
                 onClick={() => {
                   onOpenOptionsModal();
@@ -471,7 +542,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             Help
           </button>
           {activeMenu === 'help' && (
-            <div className="absolute top-full left-0 mt-0.5 w-56 bg-white border border-slate-300 shadow-xl py-1 z-50 text-[13px]">
+            <div className="absolute top-full left-0 mt-0.5 w-56 bg-white border border-slate-300 shadow-xl py-1 z-[100] text-[13px]">
               <button
                 onClick={() => {
                   toast.info('CLARiSOFT Help & Documentation');

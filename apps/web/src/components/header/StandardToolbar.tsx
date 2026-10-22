@@ -50,6 +50,10 @@ interface StandardToolbarProps {
   onOpenSpacing?: (direction: 'horizontal' | 'vertical') => void;
   onRotate: (direction: 'left' | 'right') => void;
   onZoomChange: (z: number) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 export const StandardToolbar: React.FC<StandardToolbarProps> = ({
@@ -71,7 +75,11 @@ export const StandardToolbar: React.FC<StandardToolbarProps> = ({
   onAlign,
   onOpenSpacing,
   onRotate,
-  onZoomChange
+  onZoomChange,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false
 }) => {
   const isMultiSelected = !!doc && selectedFieldIds.length >= 2;
   return (
@@ -178,22 +186,22 @@ export const StandardToolbar: React.FC<StandardToolbarProps> = ({
 
       {/* Undo, Redo */}
       <button
-        onClick={() => toast.info('Undo')}
-        disabled={!doc}
+        onClick={onUndo}
+        disabled={!doc || !canUndo}
         className={`p-1.5 rounded text-slate-700 ${
-          !doc ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+          !doc || !canUndo ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
         }`}
-        title="Undo"
+        title="Undo (Ctrl+Z)"
       >
         <Undo2 className="w-4 h-4" />
       </button>
       <button
-        onClick={() => toast.info('Redo')}
-        disabled={!doc}
+        onClick={onRedo}
+        disabled={!doc || !canRedo}
         className={`p-1.5 rounded text-slate-700 ${
-          !doc ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+          !doc || !canRedo ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
         }`}
-        title="Redo"
+        title="Redo (Ctrl+Shift+Z)"
       >
         <Redo2 className="w-4 h-4" />
       </button>

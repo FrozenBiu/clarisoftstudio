@@ -13,6 +13,8 @@ export interface ModalVisibilityState {
   isDownloadOpen: boolean;
   isOptionsOpen: boolean;
   isPropertiesOpen: boolean;
+  isSubImagePreviewOpen: boolean;
+  isFilePropertiesOpen: boolean;
 }
 
 export interface StudioState {
@@ -26,9 +28,18 @@ export interface StudioState {
   cursorCoords: CursorCoords;
   showToolbar: boolean;
   modals: ModalVisibilityState;
+  currentFilePath: string | null;
+  isDirty: boolean;
+  history: CiffDocument[];
+  future: CiffDocument[];
+  selectCoderMode: 'new' | 'change';
 
   // Actions
   setDocument: (doc: CiffDocument | null) => void;
+  loadDocument: (doc: CiffDocument, filePath?: string) => void;
+  markSaved: (filePath?: string) => void;
+  setCurrentFilePath: (path: string | null) => void;
+  setIsDirty: (dirty: boolean) => void;
   setSelectedFieldId: (id: string | null) => void;
   setSelectedFieldIds: (ids: string[]) => void;
   toggleSelectFieldId: (id: string) => void;
@@ -38,11 +49,17 @@ export interface StudioState {
   setCursorCoords: (coords: CursorCoords) => void;
   setShowToolbar: (show: boolean) => void;
   setModalOpen: (modal: keyof ModalVisibilityState, isOpen: boolean) => void;
+  openSelectCoderModal: (mode: 'new' | 'change') => void;
+
+  // History Actions
+  undo: () => void;
+  redo: () => void;
+  saveSnapshot: (customDoc?: CiffDocument) => void;
 
   // Field manipulation actions
   addField: (field: CiffField) => void;
-  updateField: (updated: CiffField) => void;
-  updateFields: (updatedList: CiffField[]) => void;
+  updateField: (updated: CiffField, recordHistory?: boolean) => void;
+  updateFields: (updatedList: CiffField[], recordHistory?: boolean) => void;
   deleteSelectedField: () => void;
   duplicateSelectedField: () => void;
   copySelectedFields: () => void;
@@ -53,5 +70,7 @@ export interface StudioState {
   nudgeSelectedField: (dxMm: number, dyMm: number) => void;
   rotateSelectedField: (angleDelta: 90 | -90) => void;
   setDateCalculations: (templates: import('../lib/dateFormatter').DateCalculationTemplate[]) => void;
-  selectCoderConfirm: (coder: CoderProfile, width: number, height: number) => void;
+  selectCoderConfirm: (coder: CoderProfile, width: number, height: number, formatName?: string) => void;
+  setActiveSubImage: (index: number) => void;
 }
+

@@ -14,7 +14,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 720,
-    title: 'ClaritySoft Studio - Videojet / CLARiTY Message Designer',
+    title: 'CLARiSOFT',
     backgroundColor: '#f1f5f9',
     autoHideMenuBar: true,
     webPreferences: {
@@ -94,10 +94,27 @@ function getCiffBuffer(content) {
 }
 
 // IPC Handlers
-ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content }) => {
+ipcMain.handle('app:setTitle', async (event, title) => {
+  if (mainWindow && typeof title === 'string') {
+    mainWindow.setTitle(title);
+    return true;
+  }
+  return false;
+});
+
+ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content, filePath, saveAs }) => {
+  if (filePath && !saveAs) {
+    try {
+      fs.writeFileSync(filePath, getCiffBuffer(content));
+      return { success: true, filePath };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Lưu bản tin CIFF',
-    defaultPath: defaultName || 'TEMPLATE.ciff',
+    defaultPath: filePath || defaultName || 'TEMPLATE.ciff',
     filters: [
       { name: 'Videojet CIFF Files (*.ciff)', extensions: ['ciff'] },
       { name: 'XML Files (*.xml)', extensions: ['xml'] },

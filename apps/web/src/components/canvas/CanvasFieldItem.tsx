@@ -17,6 +17,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   zoom,
   mmToPx,
   isCij,
+  isCanvasInverse = false,
   barcodeImage,
   customCalculations,
   onSelect,
@@ -49,12 +50,13 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   }
 
   const isNonPrinted = !!field.nonPrinted;
+  const effectiveInverse = isCanvasInverse ? !field.inverse : !!field.inverse;
 
   const textColorClass = isOutOfBounds
     ? "text-[#dc2626]"
     : isNonPrinted
       ? "text-[#60a5fa]"
-      : field.inverse
+      : effectiveInverse
         ? "text-white"
         : "text-slate-900";
 
@@ -64,9 +66,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
       : ""
     : isSelected
       ? "outline outline-1 outline-blue-600 outline-dashed z-20"
-      : isNonPrinted
-        ? "outline outline-1 outline-slate-400 outline-dashed hover:outline-blue-500"
-        : "hover:outline hover:outline-1 hover:outline-slate-400";
+      : "hover:outline hover:outline-1 hover:outline-slate-400";
 
   let rotationTransform = "none";
   if (field.rotation === 90) {
@@ -243,7 +243,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
                     ? "#868F8A"
                     : undefined,
               }}
-              className="w-full h-full overflow-visible whitespace-nowrap select-none"
+              className="w-full h-full overflow-visible whitespace-pre select-none"
             >
               {displayContent}
             </div>

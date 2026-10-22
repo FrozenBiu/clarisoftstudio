@@ -1,5 +1,5 @@
 import React from 'react';
-import { Toaster } from 'sonner';
+import { Toaster, toast } from 'sonner';
 import { Header } from './components/Header';
 import { Toolbar } from './components/Toolbar';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
@@ -9,6 +9,8 @@ import { DownloadModal } from './components/modals/DownloadModal';
 import { OptionsModal } from './components/modals/OptionsModal';
 import { FieldPropertiesModal } from './components/modals/FieldPropertiesModal';
 import { FieldSpacingModal } from './components/modals/FieldSpacingModal';
+import { SubImagePreviewModal } from './components/modals/SubImagePreviewModal';
+import { FilePropertiesModal } from './components/modals/FilePropertiesModal';
 import { useStudioStore } from './store/useStudioStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 
@@ -23,6 +25,14 @@ export function App() {
     cursorCoords,
     showToolbar,
     modals,
+    currentFilePath,
+    isDirty,
+    loadDocument,
+    history,
+    future,
+    undo,
+    redo,
+    saveSnapshot,
     setDocument,
     setSelectedFieldId,
     setSelectedFieldIds,
@@ -46,7 +56,10 @@ export function App() {
     spaceSelectedFields,
     rotateSelectedField,
     setDateCalculations,
-    selectCoderConfirm
+    selectCoderConfirm,
+    selectCoderMode,
+    openSelectCoderModal,
+    setActiveSubImage
   } = useStudioStore();
 
   const [spacingModal, setSpacingModal] = React.useState<{
@@ -60,6 +73,19 @@ export function App() {
   // Attach global keyboard shortcuts
   useKeyboardShortcuts();
 
+  // Đồng bộ tiêu đề ứng dụng theo đường dẫn file đang mở và trạng thái đã lưu / chưa lưu
+  React.useEffect(() => {
+    let title = 'CLARiSOFT';
+    if (doc) {
+      const fileDisplay = currentFilePath || `${doc.jobMetadata.jobCode || 'UNTITLED'}.ciff`;
+      title = `CLARiSOFT - ${fileDisplay}${isDirty ? '*' : ''}`;
+    }
+    window.document.title = title;
+    window.electronAPI?.setTitle?.(title);
+  }, [doc, currentFilePath, isDirty]);
+
+  const canUndo = history.length > 0;
+  const canRedo = future.length > 0;
   const selectedField = doc ? doc.fields.find((f) => f.id === selectedFieldId) || null : null;
 
   return (
@@ -70,12 +96,16 @@ export function App() {
       <Header
         document={doc}
         onDocumentChange={setDocument}
-        onNewClick={() => setModalOpen('isSelectCoderOpen', true)}
+        onLoadDocument={loadDocument}
+        onNewClick={() => openSelectCoderModal('new')}
+        onOpenChangeCoderModal={() => openSelectCoderModal('change')}
+        onOpenSubImagePreview={() => setModalOpen('isSubImagePreviewOpen', true)}
         zoom={zoom}
         onZoomChange={setZoom}
         onOpenDownloadModal={() => setModalOpen('isDownloadOpen', true)}
         onOpenOptionsModal={() => setModalOpen('isOptionsOpen', true)}
         onOpenPropertiesModal={() => setModalOpen('isPropertiesOpen', true)}
+        onOpenFilePropertiesModal={() => setModalOpen('isFilePropertiesOpen', true)}
         onDeleteSelected={deleteSelectedField}
         onDuplicateSelected={duplicateSelectedField}
         onCutSelected={cutSelectedFields}
@@ -89,6 +119,10 @@ export function App() {
         onAlign={alignSelectedField}
         onOpenSpacing={(direction) => setSpacingModal({ isOpen: true, direction })}
         onRotate={(dir) => rotateSelectedField(dir === 'left' ? -90 : 90)}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
       />
 
       {/* Studio Workspace Layout */}
@@ -115,11 +149,21 @@ export function App() {
           onSelectMultipleFields={setSelectedFieldIds}
           onUpdateField={updateField}
           onUpdateFields={updateFields}
+          onSaveSnapshot={saveSnapshot}
           onDoubleClickField={() => setModalOpen('isPropertiesOpen', true)}
           zoom={zoom}
           snapToGrid={snapToGrid}
           screenBgColor={screenBgColor}
           onCursorMove={(x, y) => setCursorCoords({ x, y })}
+          onPaste={pasteFields}
+          canPaste={clipboard.length > 0}
+          onOpenDateCalculations={() => {
+            if (doc) {
+              toast.info('Date Calculations: Quản lý công thức tính hạn dùng (Sell By / Use By offset)');
+            }
+          }}
+          onOpenChangeCoderModal={() => openSelectCoderModal('change')}
+          onOpenFilePropertiesModal={() => setModalOpen('isFilePropertiesOpen', true)}
         />
 
         {/* Right Property Inspector Panel */}
@@ -146,7 +190,24 @@ export function App() {
         </div>
 
         <div className="flex items-center gap-6">
-          <span>Sub-Image 1</span>
+          <button
+            type="button"
+            onClick={() => setModalOpen('isSubImagePreviewOpen', true)}
+            disabled={!doc}
+            title="Xem trước & chỉnh sửa các Sub-Image (Sub Image Preview)"
+            className={`px-2 py-0.5 rounded border transition-colors flex items-center gap-1.5 ${
+              doc?.subImages && doc.subImages.length > 1
+                ? 'bg-blue-50 border-blue-400 text-blue-700 hover:bg-blue-100 cursor-pointer font-semibold shadow-xs'
+                : 'hover:bg-slate-200 border-transparent text-slate-700 cursor-pointer'
+            }`}
+          >
+            <span>Sub-Image {(doc?.activeSubImageIndex ?? 0) + 1}</span>
+            {doc?.subImages && doc.subImages.length > 1 && (
+              <span className="text-[10px] bg-blue-600 text-white px-1.5 py-0.2 rounded-full font-bold">
+                {(doc?.activeSubImageIndex ?? 0) + 1} / {doc.subImages.length}
+              </span>
+            )}
+          </button>
           <span className="w-24 text-right">
             {cursorCoords.x}, {cursorCoords.y} mm
           </span>
@@ -154,6 +215,14 @@ export function App() {
       </div>
 
       {/* Dialog Modals */}
+      <SubImagePreviewModal
+        isOpen={modals.isSubImagePreviewOpen}
+        onClose={() => setModalOpen('isSubImagePreviewOpen', false)}
+        document={doc}
+        activeSubImageIndex={doc?.activeSubImageIndex ?? 0}
+        onSelectSubImage={setActiveSubImage}
+      />
+
       <SelectCoderModal
         isOpen={modals.isSelectCoderOpen}
         onClose={() => setModalOpen('isSelectCoderOpen', false)}
@@ -161,6 +230,8 @@ export function App() {
         currentCoder={doc?.targetPrinter.model || 'DataFlex 6330(53mm)'}
         currentWidth={doc?.targetPrinter.printheadWidthMm || 53.33}
         currentHeight={doc?.targetPrinter.printheadHeightMm || 75.0}
+        currentFormat={doc?.targetPrinter.formatName}
+        mode={selectCoderMode}
       />
 
       <DownloadModal
@@ -196,6 +267,14 @@ export function App() {
         direction={spacingModal.direction}
         onClose={() => setSpacingModal((prev) => ({ ...prev, isOpen: false }))}
         onConfirm={(spacingMm) => spaceSelectedFields(spacingModal.direction, spacingMm)}
+      />
+
+      <FilePropertiesModal
+        isOpen={modals.isFilePropertiesOpen}
+        onClose={() => setModalOpen('isFilePropertiesOpen', false)}
+        document={doc}
+        onUpdateDocument={setDocument}
+        onSelectSubImage={setActiveSubImage}
       />
     </div>
   );

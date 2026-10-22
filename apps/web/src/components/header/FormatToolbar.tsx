@@ -1,10 +1,8 @@
 import React from 'react';
-import { ZoomIn, HardDrive } from 'lucide-react';
-import { toast } from 'sonner';
+import { ZoomIn, HardDrive, Printer, Layers } from 'lucide-react';
 import { CiffDocument } from '@claritysoft/ciff-engine';
 import {
   ZOOM_LEVELS,
-  CODER_CATALOG,
   isTijMultiHeadCoder,
   TIJ_TEMPLATES,
   isCijCoder,
@@ -17,6 +15,8 @@ interface FormatToolbarProps {
   onZoomChange: (z: number) => void;
   onDocumentChange: (doc: CiffDocument) => void;
   onExportUsb: () => void;
+  onOpenChangeCoderModal: () => void;
+  onOpenSubImagePreview?: () => void;
 }
 
 export const FormatToolbar: React.FC<FormatToolbarProps> = ({
@@ -24,12 +24,37 @@ export const FormatToolbar: React.FC<FormatToolbarProps> = ({
   zoom,
   onZoomChange,
   onDocumentChange,
-  onExportUsb
+  onExportUsb,
+  onOpenChangeCoderModal,
+  onOpenSubImagePreview
 }) => {
+  // Xác định tên Format hiện tại
+  const formatName = React.useMemo(() => {
+    if (!doc) return 'Default';
+    if (doc.targetPrinter.formatName) {
+      return doc.targetPrinter.formatName;
+    }
+    if (isTijMultiHeadCoder(doc.targetPrinter.model)) {
+      const match = TIJ_TEMPLATES.find(
+        (t) => Math.abs(t.defaultHeightMm - doc.targetPrinter.printheadHeightMm) < 0.2
+      );
+      return match ? match.label : '1 Head';
+    }
+    if (isCijCoder(doc.targetPrinter.model)) {
+      const match = CIJ_FORMATS.find(
+        (f) => Math.abs(f.heightMm - doc.targetPrinter.printheadHeightMm) < 0.2
+      );
+      return match ? match.name : '5-high';
+    }
+    return 'Default';
+  }, [doc]);
+
+  const coderModelName = doc ? (doc.header.designedFor || doc.targetPrinter.model) : '(Chưa có bản tin)';
+
   return (
     <div
       className={`flex items-center gap-2 px-3 py-1 bg-[#f4f5f7] border-b border-slate-300 text-[13px] select-none ${
-        !doc ? 'opacity-40' : ''
+        !doc ? 'opacity-50' : ''
       }`}
     >
       {/* Zoom Dropdown */}
@@ -53,120 +78,60 @@ export const FormatToolbar: React.FC<FormatToolbarProps> = ({
 
       <div className="h-4 w-px bg-slate-300 mx-1" />
 
-      {/* Coder Model Selector Dropdown */}
+      {/* Coder Model Display (Dạng chữ tĩnh theo yêu cầu) */}
       <div className="flex items-center gap-1.5">
-        <span className="text-slate-600 text-[12px]">Coder:</span>
-        <select
-          value={doc ? doc.targetPrinter.model : ''}
-          disabled={!doc}
-          onChange={(e) => {
-            if (!doc) return;
-            const selected = CODER_CATALOG.find((c) => c.model === e.target.value);
-            if (selected) {
-              onDocumentChange({
-                ...doc,
-                targetPrinter: {
-                  model: selected.model,
-                  dpi: selected.dpi,
-                  printheadWidthMm: selected.defaultWidthMm,
-                  printheadHeightMm: selected.defaultHeightMm
-                }
-              });
-              toast.success(`Đã đổi coder: ${selected.model}`);
-            }
-          }}
-          className={`bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] font-medium text-slate-800 focus:outline-none max-w-[260px] ${
-            !doc ? 'cursor-not-allowed bg-slate-100' : 'cursor-pointer'
+        <span className="text-slate-600 text-[12px] font-medium">Coder:</span>
+        <div
+          title={coderModelName}
+          className={`border border-slate-300 rounded px-2.5 py-0.5 text-[12px] font-semibold text-slate-800 max-w-[280px] truncate select-text shadow-sm ${
+            !doc ? 'bg-slate-100 text-slate-400' : 'bg-white'
           }`}
         >
-          {!doc ? (
-            <option value="">(Chưa có bản tin)</option>
-          ) : (
-            Array.from(new Set(CODER_CATALOG.map((c) => c.model))).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))
-          )}
-        </select>
+          {coderModelName}
+        </div>
       </div>
 
-      {/* Format / Template Dropdown */}
+      {/* Format Display (Dạng chữ tĩnh theo yêu cầu) */}
       <div className="flex items-center gap-1.5">
-        {doc && isTijMultiHeadCoder(doc.targetPrinter.model) ? (
-          <>
-            <span className="text-slate-600 text-[12px]">Template:</span>
-            <select
-              disabled={!doc}
-              onChange={(e) => {
-                if (!doc) return;
-                const tpl = TIJ_TEMPLATES.find((t) => t.id === e.target.value);
-                if (tpl) {
-                  onDocumentChange({
-                    ...doc,
-                    targetPrinter: {
-                      ...doc.targetPrinter,
-                      printheadHeightMm: tpl.defaultHeightMm
-                    }
-                  });
-                  toast.info(`Đã đổi chế độ: ${tpl.label} (${tpl.defaultHeightMm}mm)`);
-                }
-              }}
-              className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-800 focus:outline-none cursor-pointer max-w-[240px]"
-            >
-              {TIJ_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : doc && isCijCoder(doc.targetPrinter.model) ? (
-          <>
-            <span className="text-slate-600 text-[12px]">Format:</span>
-            <select
-              disabled={!doc}
-              value={
-                CIJ_FORMATS.find(
-                  (f) => Math.abs(f.heightMm - doc.targetPrinter.printheadHeightMm) < 0.1
-                )?.id || '5-high'
-              }
-              onChange={(e) => {
-                if (!doc) return;
-                const fmt = CIJ_FORMATS.find((f) => f.id === e.target.value);
-                if (fmt) {
-                  onDocumentChange({
-                    ...doc,
-                    targetPrinter: {
-                      ...doc.targetPrinter,
-                      printheadHeightMm: fmt.heightMm,
-                      printheadWidthMm: fmt.widthMm
-                    }
-                  });
-                  toast.info(`Đã đổi khung in: ${fmt.name} (${fmt.widthMm}x${fmt.heightMm}mm)`);
-                }
-              }}
-              className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-800 focus:outline-none cursor-pointer max-w-[160px]"
-            >
-              {CIJ_FORMATS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <>
-            <span className="text-slate-600 text-[12px]">Format:</span>
-            <select
-              disabled
-              className="bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-[12px] text-slate-600 opacity-80 cursor-not-allowed focus:outline-none"
-            >
-              <option value="Default">Default</option>
-            </select>
-          </>
-        )}
+        <span className="text-slate-600 text-[12px] font-medium">Format:</span>
+        <div
+          title={formatName}
+          className={`border border-slate-300 rounded px-2 py-0.5 text-[12px] font-semibold text-slate-800 min-w-[70px] max-w-[160px] truncate select-text shadow-sm ${
+            !doc ? 'bg-slate-100 text-slate-400' : 'bg-white'
+          }`}
+        >
+          {formatName}
+        </div>
       </div>
+
+      {/* Nút chọn Coder bên phải Format */}
+      <button
+        type="button"
+        onClick={onOpenChangeCoderModal}
+        disabled={!doc}
+        title="Đổi Coder / Máy in đích (Hộp thoại chọn máy in - Giữ nguyên nội dung bản tin)"
+        className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded border text-[12px] font-medium transition-colors shadow-sm ${
+          doc
+            ? 'bg-white hover:bg-slate-100 active:bg-slate-200 border-slate-400 text-slate-800 cursor-pointer'
+            : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+        }`}
+      >
+        <Printer className="w-3.5 h-3.5 text-blue-600" />
+        <span>Chọn Coder</span>
+      </button>
+
+      {/* Nút Sub-Image Preview khi ở chế độ nhiều Sub-Image */}
+      {doc?.subImages && doc.subImages.length > 1 && (
+        <button
+          type="button"
+          onClick={onOpenSubImagePreview}
+          title="Xem trước & đổi Sub-Image (Sub Image Preview)"
+          className="flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-blue-400 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 text-[12px] font-medium transition-colors shadow-sm cursor-pointer"
+        >
+          <Layers className="w-3.5 h-3.5 text-blue-600" />
+          <span>Sub-Image: {(doc.activeSubImageIndex ?? 0) + 1} / {doc.subImages.length}</span>
+        </button>
+      )}
 
       {/* Direct Export to USB */}
       <div className="ml-auto flex items-center gap-2">

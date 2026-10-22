@@ -2,21 +2,53 @@ import { CiffDocument, CiffSerializer, UsbExporter } from '@claritysoft/ciff-eng
 import JSZip from 'jszip';
 import { toast } from 'sonner';
 
+import { useStudioStore } from '../store/useStudioStore';
+
 export function useCiffFileIO() {
-  const saveCiff = async (doc: CiffDocument | null) => {
-    if (!doc) {
+  const saveCiff = async (doc?: CiffDocument | null, saveAs = false) => {
+    const { document: storeDoc, currentFilePath, markSaved } = useStudioStore.getState();
+    const targetDoc = doc || storeDoc;
+
+    if (!targetDoc) {
       toast.info('Chưa có bản tin nào để lưu. Vui lòng tạo mới (Ctrl+N)');
       return;
     }
+
     try {
-      const xml = CiffSerializer.serialize(doc);
+      // Đồng bộ fields hiện tại của canvas vào đúng subImage đang active trước khi serialize
+      let docToSerialize = targetDoc;
+      if (targetDoc.subImages && targetDoc.subImages.length > 0) {
+        const activeIdx = targetDoc.activeSubImageIndex ?? 0;
+        const syncedSubImages = targetDoc.subImages.map((sub, i) =>
+          i === activeIdx ? { ...sub, fields: targetDoc.fields } : sub
+        );
+        docToSerialize = {
+          ...targetDoc,
+          subImages: syncedSubImages
+        };
+      }
+
+      const xml = CiffSerializer.serialize(docToSerialize);
       if (window.electronAPI) {
+        // Nếu file đã có đường dẫn sẵn và không phải Save As -> Ghi đè trực tiếp không hỏi lại
+        const hasExistingFile = Boolean(currentFilePath && !saveAs);
+
         const res = await window.electronAPI.saveCiff({
-          defaultName: `${doc.jobMetadata.jobCode || 'TEMPLATE'}.ciff`,
-          content: xml
+          defaultName: `${targetDoc.jobMetadata.jobCode || 'TEMPLATE'}.ciff`,
+          content: xml,
+          filePath: hasExistingFile ? (currentFilePath as string) : undefined,
+          saveAs
         });
-        if (res.success) {
-          toast.success(`Đã lưu bản tin tại: ${res.filePath}`);
+
+        if (res.success && res.filePath) {
+          markSaved(res.filePath);
+          if (hasExistingFile) {
+            toast.success(`Đã lưu đè: ${res.filePath}`);
+          } else {
+            toast.success(`Đã lưu bản tin tại: ${res.filePath}`);
+          }
+        } else if (res.error) {
+          toast.error(`Lỗi lưu CIFF: ${res.error}`);
         }
         return;
       }
@@ -26,16 +58,17 @@ export function useCiffFileIO() {
       const url = URL.createObjectURL(blob);
       const a = window.document.createElement('a');
       a.href = url;
-      a.download = `${doc.jobMetadata.jobCode || 'TEMPLATE'}.ciff`;
+      a.download = `${targetDoc.jobMetadata.jobCode || 'TEMPLATE'}.ciff`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Đã xuất file ${doc.jobMetadata.jobCode}.ciff`);
+      markSaved();
+      toast.success(`Đã xuất file ${targetDoc.jobMetadata.jobCode}.ciff`);
     } catch (err: any) {
       toast.error(`Lỗi lưu CIFF: ${err.message}`);
     }
   };
 
-  const openCiff = async (onLoad: (parsed: CiffDocument) => void) => {
+  const openCiff = async (onLoad?: (parsed: CiffDocument, filePath?: string) => void) => {
     if (window.electronAPI) {
       try {
         const res = await window.electronAPI.openCiff();
@@ -44,7 +77,11 @@ export function useCiffFileIO() {
           if (res.fileName) {
             parsed.jobMetadata.jobCode = res.fileName.replace(/\.(ciff|xml)$/i, '');
           }
-          onLoad(parsed);
+          if (onLoad) {
+            onLoad(parsed, res.filePath);
+          } else {
+            useStudioStore.getState().loadDocument(parsed, res.filePath);
+          }
           toast.success(`Đã nạp bản tin: ${res.fileName} (${parsed.fields.length} phần tử)`);
         }
       } catch (err: any) {
@@ -75,7 +112,11 @@ export function useCiffFileIO() {
             if (file.name) {
               parsed.jobMetadata.jobCode = file.name.replace(/\.(ciff|xml)$/i, '');
             }
-            onLoad(parsed);
+            if (onLoad) {
+              onLoad(parsed, file.name);
+            } else {
+              useStudioStore.getState().loadDocument(parsed, file.name);
+            }
             toast.success(`Đã nạp bản tin: ${file.name} (${parsed.fields.length} phần tử)`);
           } catch (err: any) {
             toast.error(`Lỗi phân tích file CIFF: ${err.message}`);
@@ -93,7 +134,19 @@ export function useCiffFileIO() {
       return;
     }
     try {
-      const xml = CiffSerializer.serialize(doc);
+      let docToSerialize = doc;
+      if (doc.subImages && doc.subImages.length > 0) {
+        const activeIdx = doc.activeSubImageIndex ?? 0;
+        const syncedSubImages = doc.subImages.map((sub, i) =>
+          i === activeIdx ? { ...sub, fields: doc.fields } : sub
+        );
+        docToSerialize = {
+          ...doc,
+          subImages: syncedSubImages
+        };
+      }
+
+      const xml = CiffSerializer.serialize(docToSerialize);
       if (window.electronAPI) {
         const drives = await window.electronAPI.detectUsbDrives();
         if (drives && drives.length > 0) {

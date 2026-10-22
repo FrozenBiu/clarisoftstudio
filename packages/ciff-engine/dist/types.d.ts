@@ -123,6 +123,19 @@ export interface GraphicField extends BaseField {
     bitmapBase64?: string;
 }
 export type CiffField = TextField | BarcodeField | GraphicField;
+export interface CiffSubImage {
+    id: string;
+    imageReference: number;
+    formatName: string;
+    widthMm: number;
+    heightMm: number;
+    maxImageWidthMm?: number;
+    maxImageHeightMm?: number;
+    orientation?: 0 | 90 | 180 | 270;
+    inverse?: boolean;
+    printHeadAssignment?: number;
+    fields: CiffField[];
+}
 export interface CiffDocument {
     version: string;
     header: {
@@ -138,6 +151,9 @@ export interface CiffDocument {
         printheadHeightMm: number;
         maxImageWidthMm?: number;
         maxImageHeightMm?: number;
+        formatName?: string;
+        orientation?: 0 | 90 | 180 | 270;
+        inverse?: boolean;
     };
     jobMetadata: {
         jobCode: string;
@@ -146,5 +162,7 @@ export interface CiffDocument {
         sellByOffsetDays?: number;
         dateCalculations?: DateCalculationTemplate[];
     };
+    subImages?: CiffSubImage[];
+    activeSubImageIndex?: number;
     fields: CiffField[];
 }

@@ -9,9 +9,10 @@ interface UseCanvasDragOptions {
   mmToPx: number;
   doc: CiffDocument | null;
   selectedFieldIds: string[];
-  onUpdateField: (field: CiffField) => void;
-  onUpdateFields?: (fields: CiffField[]) => void;
+  onUpdateField: (field: CiffField, recordHistory?: boolean) => void;
+  onUpdateFields?: (fields: CiffField[], recordHistory?: boolean) => void;
   onCursorMove?: (xMm: number, yMm: number) => void;
+  onSaveSnapshot?: (customDoc?: CiffDocument) => void;
 }
 
 export function useCanvasDrag({
@@ -23,14 +24,18 @@ export function useCanvasDrag({
   selectedFieldIds,
   onUpdateField,
   onUpdateFields,
-  onCursorMove
+  onCursorMove,
+  onSaveSnapshot
 }: UseCanvasDragOptions) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragStart, setDragStart] = useState<DragStartInfo | null>(null);
+  const initialDocRef = useState<{ doc: CiffDocument | null }>({ doc: null })[0];
 
   const startDrag = (field: CiffField, clientX: number, clientY: number) => {
     setDraggingId(field.id);
     if (!doc) return;
+
+    initialDocRef.doc = JSON.parse(JSON.stringify(doc));
 
     // Nếu trường đang kéo thuộc danh sách được chọn -> kéo toàn bộ nhóm được chọn
     const isSelectedGroup = selectedFieldIds.includes(field.id);
@@ -81,15 +86,26 @@ export function useCanvasDrag({
 
       if (updated.length > 0) {
         if (onUpdateFields && updated.length > 1) {
-          onUpdateFields(updated);
+          onUpdateFields(updated, false);
         } else {
-          updated.forEach((f) => onUpdateField(f));
+          updated.forEach((f) => onUpdateField(f, false));
         }
       }
     }
   };
 
   const handleMouseUp = () => {
+    if (draggingId && dragStart && initialDocRef.doc) {
+      // Kiểm tra xem có trường nào thay đổi toạ độ thực tế so với ban đầu
+      const hasMoved = dragStart.items.some((item) => {
+        const cur = doc?.fields.find((f) => f.id === item.id);
+        return cur && (cur.xMm !== item.origX || cur.yMm !== item.origY);
+      });
+      if (hasMoved && onSaveSnapshot) {
+        onSaveSnapshot(initialDocRef.doc);
+      }
+    }
+    initialDocRef.doc = null;
     setDraggingId(null);
     setDragStart(null);
   };

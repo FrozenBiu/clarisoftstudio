@@ -12,10 +12,12 @@ import {
 interface SelectCoderModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (selected: CoderProfile, width: number, height: number) => void;
+  onConfirm: (selected: CoderProfile, width: number, height: number, formatName?: string) => void;
   currentCoder?: string;
   currentWidth?: number;
   currentHeight?: number;
+  currentFormat?: string;
+  mode?: 'new' | 'change';
 }
 
 // Danh sách cố định các dòng máy DataFlex TTO chuẩn CLARiSOFT
@@ -40,6 +42,8 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
   currentCoder,
   currentWidth = 53.33,
   currentHeight = 75.0,
+  currentFormat,
+  mode = 'new',
 }) => {
   const [selectedProfile, setSelectedProfile] = useState<CoderProfile>(() => {
     return (
@@ -56,6 +60,33 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
   const [orientation, setOrientation] = useState<"Portrait" | "Landscape">(
     "Portrait",
   );
+
+  // Đồng bộ lại khi mở modal
+  React.useEffect(() => {
+    if (isOpen) {
+      const match = CODER_CATALOG.find((c) => c.model === currentCoder);
+      if (match) {
+        setSelectedProfile(match);
+      }
+      setWidth(currentWidth);
+      setHeight(currentHeight);
+
+      if (currentFormat) {
+        const matchTpl = TIJ_TEMPLATES.find(
+          (t) => t.label === currentFormat || t.id === currentFormat
+        );
+        if (matchTpl) {
+          setTijTemplate(matchTpl.id);
+        }
+        const matchCij = CIJ_FORMATS.find(
+          (f) => f.name === currentFormat || f.id === currentFormat
+        );
+        if (matchCij) {
+          setCijFormat(matchCij.id);
+        }
+      }
+    }
+  }, [isOpen, currentCoder, currentWidth, currentHeight, currentFormat]);
 
   // Quản lý trạng thái đóng/mở nhánh cây của các dòng DataFlex
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>(
@@ -109,7 +140,12 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
   };
 
   const handleOk = () => {
-    onConfirm(selectedProfile, width, height);
+    const selectedFormatName = isTij
+      ? TIJ_TEMPLATES.find((t) => t.id === tijTemplate)?.label || "One Head - One Single Head Image"
+      : isCij
+      ? CIJ_FORMATS.find((f) => f.id === cijFormat)?.name || "5-high"
+      : "Default";
+    onConfirm(selectedProfile, width, height, selectedFormatName);
     onClose();
   };
 
@@ -124,7 +160,7 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">
-            CLARiSOFT
+            {mode === 'change' ? 'CLARiSOFT - Change Coder (Đổi máy in đích - Giữ nguyên nội dung)' : 'CLARiSOFT - Select the Coder you wish to design for'}
           </span>
           <button
             onClick={onClose}

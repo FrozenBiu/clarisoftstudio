@@ -12,6 +12,7 @@ import {
   DateCalculationTemplate,
   DateCalculationUnit,
   PromptValueType,
+  CiffSubImage
 } from './types';
 import { CiffConverter } from './converter';
 
@@ -177,32 +178,25 @@ export class CiffSerializer {
    * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CLARiSOFT CIFF
    */
   static serialize(doc: CiffDocument): string {
-    let maxFieldRightHMM = 0;
-    let maxFieldBottomHMM = 0;
-    for (const f of doc.fields) {
-      if (f.nonPrinted) continue;
-      const isRotated = f.rotation === 90 || f.rotation === 270;
-      const bw = isRotated ? f.heightMm : f.widthMm;
-      const bh = isRotated ? f.widthMm : f.heightMm;
-      const right = CiffConverter.mmToHundredths(f.xMm + bw);
-      const bottom = CiffConverter.mmToHundredths(f.yMm + bh);
-      if (right > maxFieldRightHMM) maxFieldRightHMM = right;
-      if (bottom > maxFieldBottomHMM) maxFieldBottomHMM = bottom;
-    }
-    const widthHMM = maxFieldRightHMM > 0 ? maxFieldRightHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadWidthMm);
-    const heightHMM = maxFieldBottomHMM > 0 ? maxFieldBottomHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadHeightMm);
-    const maxWidthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm);
-    const maxHeightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageHeightMm || doc.targetPrinter.printheadHeightMm);
-
-    const dpi = doc.targetPrinter.dpi || 300;
-    // XRes trong CIFF biểu diễn bằng số mm trên 1 dot (vd: 0.120000 hoặc 0.084666)
-    const xResVal = (25.4 / dpi).toFixed(6);
-
     const designedFor = doc.header.designedFor || (
       doc.targetPrinter.model.includes('DataFlex') 
         ? `${doc.targetPrinter.model} - Continuous` 
         : doc.targetPrinter.model
     );
+
+    const modelUpper = (doc.targetPrinter.model + ' ' + designedFor).toUpperCase();
+    const isTij = modelUpper.includes('8510') || modelUpper.includes('8520') || modelUpper.includes('8610') || modelUpper.includes('TIJ');
+    const isCij = modelUpper.includes('CIJ') || modelUpper.includes('VJ1') || modelUpper.includes('15') || modelUpper.includes('16') || modelUpper.includes('18');
+
+    // 1. Xác định phiên bản CIFF schema chuẩn Videojet
+    let ciffVersion = doc.version;
+    if (!ciffVersion || ciffVersion === '1.0') {
+      ciffVersion = (isTij || isCij) ? '23' : '24';
+    }
+
+    const dpi = doc.targetPrinter.dpi || (isTij ? 600 : 300);
+    // XRes trong CIFF: TIJ VJ8520 dùng chuẩn cố định 0.236220
+    const xResVal = isTij ? '0.236220' : (25.4 / dpi).toFixed(6);
 
     const versionInfo = doc.header.versionInfo || 
       'PyOA!LMe37jF5gGD_OEeQJPAIR3Et2HVCOk4RKDB93Hl9AjBVgIOzL2x64vRUW6NVVIKEV4BRrNNCDVG79QT0sI3l80EVVtASOLQqSDKLL6PArRE10UuH';
@@ -212,10 +206,9 @@ export class CiffSerializer {
     const curM = now.getMonth() + 1;
     const curY = now.getFullYear();
 
-    // 1. Tạo danh sách DateOffset cho Header
+    // 2. Tạo danh sách DateOffset cho Header
     const headerDateOffsets: any[] = [];
 
-    // Các template tính ngày custom trong jobMetadata.dateCalculations
     if (doc.jobMetadata?.dateCalculations && doc.jobMetadata.dateCalculations.length > 0) {
       for (const tmpl of doc.jobMetadata.dateCalculations) {
         const offsetVal = tmpl.offsetValue || 0;
@@ -225,7 +218,6 @@ export class CiffSerializer {
         else if (tmpl.offsetUnit === 'Weeks') offsetNode.Day = offsetVal * 7;
         else offsetNode.Day = offsetVal;
 
-        // Tính ngày đích tương ứng
         const targetDate = new Date(now.getTime());
         if (tmpl.offsetUnit === 'Years') targetDate.setFullYear(targetDate.getFullYear() + offsetVal);
         else if (tmpl.offsetUnit === 'Months') targetDate.setMonth(targetDate.getMonth() + offsetVal);
@@ -243,8 +235,12 @@ export class CiffSerializer {
       }
     }
 
-    // Các trường User Entered Date cần thẻ DateOffset ẩn ở Header
-    doc.fields.forEach((field, index) => {
+    // Thu thập tất cả các trường từ SubImages (hoặc doc.fields) để trích xuất DateOffset ẩn
+    const allFieldsForOffsets: CiffField[] = doc.subImages && doc.subImages.length > 0
+      ? doc.subImages.flatMap((s) => s.fields)
+      : doc.fields;
+
+    allFieldsForOffsets.forEach((field, index) => {
       if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
         const tf = field as TextField;
         if (tf.fieldType === 'date' && tf.dateConfig?.dateType === 'User Entered Date') {
@@ -275,7 +271,7 @@ export class CiffSerializer {
       }
     });
 
-    const xmlFields = doc.fields.map((field, index) => {
+    const serializeSingleField = (field: CiffField, index: number): any => {
       const fieldName = field.name || `Field_${index + 1}`;
       const xHMM = CiffConverter.mmToHundredths(field.xMm);
       const yHMM = CiffConverter.mmToHundredths(field.yMm);
@@ -284,7 +280,7 @@ export class CiffSerializer {
 
       if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
         const tf = field as TextField;
-        const pitch = tf.fontSizePt || tf.pitch || Math.max(Math.round(tf.heightMm * 2.5), 11);
+        const pitchVal = tf.fontSizePt || tf.pitch || Math.max(Math.round(tf.heightMm * 2.5), 11);
 
         const isTime = tf.fieldType === 'time' || !!tf.timeConfig;
         const isDate = tf.fieldType === 'date' || !!tf.dateConfig;
@@ -330,17 +326,30 @@ export class CiffSerializer {
           }
         } else if (isUserEnteredText) {
           fldType = 'FixedText';
-          dataObject['@_Static'] = '0';
-          dataObject.DataType = 0;
+          const isFixedLen = !!tf.userEnteredConfig?.fixedLength;
+          const maxChars = tf.userEnteredConfig?.maxChars || tf.content.length || 1;
+          const contentToSerialize = isFixedLen && tf.content.length < maxChars
+            ? tf.content.padEnd(maxChars, ' ')
+            : tf.content;
+
           const varTextNode: any = {
-            UserEnterData: { '__cdata': tf.content }
+            UserEnterData: { '__cdata': contentToSerialize }
           };
           if (tf.userEnteredConfig?.promptValue === 'Blank') {
             varTextNode.ResetOnSel = 'PromptForValue';
           } else if (tf.userEnteredConfig?.promptValue === 'Last Value') {
             varTextNode.ResetOnSel = 'ContinueWithCurrentVal';
           }
-          dataObject.VarText = varTextNode;
+
+          dataObject = {
+            '@_Static': '0',
+            '@_Reference': '',
+            DataType: 0,
+            ...(isFixedLen ? { MaxNoOfChars: maxChars } : {}),
+            Default: { '__cdata': contentToSerialize },
+            ...(isFixedLen ? { FixedLen: '' } : {}),
+            VarText: varTextNode
+          };
         } else if (tf.type === 'TEXT_VARIABLE') {
           dataObject['@_Static'] = '0';
           if (tf.variableConfig?.source === 'COUNTER') {
@@ -361,12 +370,28 @@ export class CiffSerializer {
           dataObject.MaxNoOfChars = Math.max(tf.content.length, 1);
         }
 
-        const fontNode: any = {
-          Pitch: pitch
-        };
-        if (tf.bold) {
-          fontNode.Bold = 1;
+        const fontNode: any = {};
+        if (isTij) {
+          fontNode.Pitch = Math.round(pitchVal * 10);
+          fontNode.PitchResolution = 10;
+        } else {
+          fontNode.Pitch = pitchVal;
         }
+
+        const textNode: any = {
+          Font: fontNode
+        };
+
+        if (tf.bold) {
+          textNode.Bold = {
+            '@_Weight': '2',
+            '#text': 1
+          };
+        }
+
+        const calcDataContent = isUserEnteredText && tf.userEnteredConfig?.fixedLength
+          ? (tf.content || '').padEnd(tf.userEnteredConfig.maxChars || 1, ' ')
+          : tf.content;
 
         return {
           '@_Name': fieldName,
@@ -377,13 +402,11 @@ export class CiffSerializer {
           W: wHMM,
           H: hHMM,
           Ln: 1,
-          CalcData: { '__cdata': tf.content },
+          CalcData: { '__cdata': calcDataContent },
           Data: {
             Object: dataObject
           },
-          Text: {
-            Font: fontNode
-          }
+          Text: textNode
         };
       }
 
@@ -436,7 +459,7 @@ export class CiffSerializer {
           }
         }
       };
-    });
+    };
 
     const headerNode: any = {
       '@_DesignedFor': designedFor,
@@ -446,35 +469,166 @@ export class CiffSerializer {
       headerNode.DateOffset = headerDateOffsets;
     }
 
+    // 3. Xây dựng SubImage & ImageMapping
+    const hasMultiSub = !!(doc.subImages && doc.subImages.length > 1);
+    let subImageNodes: any;
+    let mappingNodes: any[];
+
+    if (hasMultiSub && doc.subImages) {
+      subImageNodes = doc.subImages.map((sub, sIdx) => {
+        const refStr = String(sub.imageReference || (sIdx + 1));
+        let subMaxRight = 0;
+        let subMaxBottom = 0;
+        for (const f of sub.fields) {
+          if (f.nonPrinted) continue;
+          const isRot = f.rotation === 90 || f.rotation === 270;
+          const bw = isRot ? f.heightMm : f.widthMm;
+          const bh = isRot ? f.widthMm : f.heightMm;
+          const r = CiffConverter.mmToHundredths(f.xMm + bw);
+          const b = CiffConverter.mmToHundredths(f.yMm + bh);
+          if (r > subMaxRight) subMaxRight = r;
+          if (b > subMaxBottom) subMaxBottom = b;
+        }
+        const sMaxWidthHMM = Math.round(CiffConverter.mmToHundredths(sub.maxImageWidthMm || sub.widthMm || 149.99));
+        const sMaxHeightHMM = Math.round(CiffConverter.mmToHundredths(sub.maxImageHeightMm || sub.heightMm || 12.70));
+        const sWidthHMM = subMaxRight > 0 ? subMaxRight : sMaxWidthHMM;
+        const sHeightHMM = subMaxBottom > 0 ? subMaxBottom : sMaxHeightHMM;
+
+        const subXmlFields = sub.fields.map((f, fIdx) => serializeSingleField(f, fIdx));
+        const subOrient = sub.orientation !== undefined ? sub.orientation : (doc.targetPrinter.orientation || 0);
+        const subInverse = sub.inverse !== undefined ? sub.inverse : !!doc.targetPrinter.inverse;
+
+        const isSubRot = subOrient === 90 || subOrient === 270;
+        const subHeaderObj: any = {
+          '@_FormatName': sub.formatName || '1 Head',
+          ImageWidth: isSubRot ? sHeightHMM : sWidthHMM,
+          ImageHeight: isSubRot ? sWidthHMM : sHeightHMM,
+          ImageRotation: subOrient * 10,
+          MaxImageWidth: sMaxWidthHMM,
+          MaxImageHeight: sMaxHeightHMM,
+          XRes: xResVal,
+          CurrentOrientation: subOrient
+        };
+        if (subInverse) {
+          subHeaderObj.Inverse = 1;
+        }
+
+        const subImageObj: any = {
+          '@_ImageReference': refStr,
+          SubHeader: subHeaderObj
+        };
+        if (subXmlFields.length > 0) {
+          subImageObj.Field = subXmlFields;
+        }
+        return subImageObj;
+      });
+
+      mappingNodes = doc.subImages.map((sub, sIdx) => {
+        const refStr = String(sub.imageReference || (sIdx + 1));
+        return {
+          '@_SubIMageRef': refStr,
+          '#text': sub.printHeadAssignment ? String(sub.printHeadAssignment) : refStr
+        };
+      });
+    } else {
+      // 1 SubImage
+      let maxFieldRightHMM = 0;
+      let maxFieldBottomHMM = 0;
+      for (const f of doc.fields) {
+        if (f.nonPrinted) continue;
+        const isRotated = f.rotation === 90 || f.rotation === 270;
+        const bw = isRotated ? f.heightMm : f.widthMm;
+        const bh = isRotated ? f.widthMm : f.heightMm;
+        const right = CiffConverter.mmToHundredths(f.xMm + bw);
+        const bottom = CiffConverter.mmToHundredths(f.yMm + bh);
+        if (right > maxFieldRightHMM) maxFieldRightHMM = right;
+        if (bottom > maxFieldBottomHMM) maxFieldBottomHMM = bottom;
+      }
+      const widthHMM = maxFieldRightHMM > 0 ? maxFieldRightHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadWidthMm);
+      const heightHMM = maxFieldBottomHMM > 0 ? maxFieldBottomHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadHeightMm);
+      const maxWidthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm);
+      const maxHeightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageHeightMm || doc.targetPrinter.printheadHeightMm);
+
+      const formatName = doc.targetPrinter.formatName || 'Default';
+      let subHeaderFormatName = 'Default';
+      let mapValue = '1';
+
+      if (isTij) {
+        const fmtLower = formatName.toLowerCase();
+        if (fmtLower.includes('combined')) {
+          const heads = fmtLower.includes('two') || fmtLower.includes('2') ? 2
+            : fmtLower.includes('three') || fmtLower.includes('3') ? 3
+            : fmtLower.includes('four') || fmtLower.includes('4') ? 4 : 2;
+          subHeaderFormatName = `${heads} Heads`;
+          mapValue = '1';
+        } else if (fmtLower.includes('like head 1') || fmtLower.includes('like1')) {
+          subHeaderFormatName = '1 Head';
+          const heads = fmtLower.includes('two') || fmtLower.includes('2') ? 2
+            : fmtLower.includes('three') || fmtLower.includes('3') ? 3
+            : fmtLower.includes('four') || fmtLower.includes('4') ? 4 : 2;
+          mapValue = heads === 2 ? '12' : heads === 3 ? '123' : '1234';
+        } else if (fmtLower.includes('heads 3 and 4 like')) {
+          subHeaderFormatName = '2 Heads';
+          mapValue = '12';
+        } else {
+          subHeaderFormatName = '1 Head';
+          mapValue = '1';
+        }
+      } else {
+        subHeaderFormatName = doc.targetPrinter.formatName || 'Default';
+        mapValue = '1';
+      }
+
+      const xmlFields = doc.fields.map((f, fIdx) => serializeSingleField(f, fIdx));
+      const docOrient = doc.targetPrinter.orientation || 0;
+      const docInverse = !!doc.targetPrinter.inverse;
+
+      const isDocRot = docOrient === 90 || docOrient === 270;
+      const subHeaderObj: any = {
+        '@_FormatName': subHeaderFormatName,
+        '@_PrinterFormatName': subHeaderFormatName,
+        ImageWidth: isDocRot ? heightHMM : widthHMM,
+        ImageHeight: isDocRot ? widthHMM : heightHMM,
+        ImageRotation: docOrient * 10,
+        MaxImageWidth: maxWidthHMM,
+        MaxImageHeight: maxHeightHMM,
+        XRes: xResVal,
+        CurrentOrientation: docOrient
+      };
+      if (docInverse) {
+        subHeaderObj.Inverse = 1;
+      }
+
+      const subImageObj: any = {
+        '@_ImageReference': '1',
+        SubHeader: subHeaderObj
+      };
+      if (xmlFields.length > 0) {
+        subImageObj.Field = xmlFields;
+      }
+      subImageNodes = subImageObj;
+
+      mappingNodes = [
+        {
+          '@_SubIMageRef': '1',
+          '#text': mapValue
+        }
+      ];
+    }
+
     const ciffObject = {
       '?xml': {
         '@_version': '1.0',
         '@_encoding': 'UTF-16'
       },
       ImageDesign: {
-        '@_Version': doc.version || '24',
+        '@_Version': ciffVersion,
         '@_xml:space': 'default',
         Header: headerNode,
-        SubImage: {
-          '@_ImageReference': '1',
-          SubHeader: {
-            '@_FormatName': 'Default',
-            '@_PrinterFormatName': 'Default',
-            ImageWidth: widthHMM,
-            ImageHeight: heightHMM,
-            MaxImageWidth: maxWidthHMM,
-            MaxImageHeight: maxHeightHMM,
-            XRes: xResVal,
-            CurrentOrientation: 0
-          },
-          Field: xmlFields
-        },
+        SubImage: subImageNodes,
         GenericSettings: {
           ImageMapping: {
-            Map: {
-              '@_SubIMageRef': '1',
-              '#text': 1
-            }
+            Map: mappingNodes.length === 1 ? mappingNodes[0] : mappingNodes
           }
         }
       }
@@ -511,8 +665,11 @@ export class CiffSerializer {
     const parsed = parser.parse(cleanXml);
     const root = parsed.ImageDesign || {};
     const header = root.Header || {};
-    const subImage = root.SubImage || {};
-    const subHeader = subImage.SubHeader || {};
+    const rawSubImages = root.SubImage
+      ? (Array.isArray(root.SubImage) ? root.SubImage : [root.SubImage])
+      : [];
+    const firstSubImage = rawSubImages[0] || {};
+    const subHeader = firstSubImage.SubHeader || {};
 
     // 2. Trích xuất thông số máy in
     const designedFor: string = header['@_DesignedFor'] || '';
@@ -533,7 +690,9 @@ export class CiffSerializer {
 
     // Phân tích độ phân giải XRes (mm/dot hoặc trực tiếp DPI)
     let dpi: 180 | 200 | 300 | 600 = 300;
-    if (subHeader.XRes) {
+    if (designedFor.includes('VJ8520') || designedFor.includes('8510') || designedFor.includes('8610') || printerModel.includes('VJ8520')) {
+      dpi = 600;
+    } else if (subHeader.XRes) {
       const xResNum = parseFloat(subHeader.XRes);
       if (xResNum > 50) {
         dpi = Number(xResNum) as 180 | 200 | 300 | 600;
@@ -599,9 +758,7 @@ export class CiffSerializer {
       }
     }
 
-    const rawFields = subImage.Field ? (Array.isArray(subImage.Field) ? subImage.Field : [subImage.Field]) : [];
-
-    const fields: CiffField[] = rawFields.map((f: any, index: number) => {
+    const parseSingleField = (f: any, index: number): CiffField => {
       const name = f['@_Name'] || f.Name || `Field_${index + 1}`;
       const id = f['@_Id'] || `${name}_${Date.now()}_${index}`;
 
@@ -677,8 +834,18 @@ export class CiffSerializer {
         extractString(dataNode.Fixed) ||
         '';
 
-      const pitch = Number(txt.Font?.Pitch || 11);
-      const isBold = txt.Font?.Bold === '1' || txt.Font?.Bold === 1 || txt.Bold === '1' || txt.Bold === 1;
+      const rawPitch = Number(txt.Font?.Pitch || 11);
+      const pitchRes = txt.Font?.PitchResolution ? Number(txt.Font.PitchResolution) : 1;
+      const pitch = pitchRes > 1 ? Math.round(rawPitch / pitchRes) : rawPitch;
+
+      const rawBold = txt.Bold !== undefined ? txt.Bold : txt.Font?.Bold;
+      const boldStr = extractString(rawBold);
+      const isBold =
+        rawBold === true ||
+        rawBold === 1 ||
+        rawBold === '1' ||
+        boldStr === '1' ||
+        boldStr.toLowerCase() === 'true';
       const fontSizeDots = txt.TTSize ? Number(txt.TTSize) : Math.round(CiffConverter.mmToDots(heightMm, dpi));
 
       const dataType = objNode.DataType !== undefined ? Number(objNode.DataType) : 0;
@@ -801,11 +968,16 @@ export class CiffSerializer {
           if (reset === 'PromptForValue') promptVal = 'Blank';
           else if (reset === 'ContinueWithCurrentVal') promptVal = 'Last Value';
 
+          const hasFixedLen = objNode.FixedLen !== undefined || dataNode.FixedLen !== undefined;
+          const rawMax = objNode.MaxNoOfChars !== undefined ? objNode.MaxNoOfChars : dataNode.MaxNoOfChars;
+          const parsedMaxChars = rawMax !== undefined ? Number(rawMax) : Math.max(content.length, 12);
+
           tf.userEnteredConfig = {
             charactersAllowed: 'Any Characters',
             promptMessage: name,
             promptValue: promptVal,
-            maxChars: Math.max(content.length, 12)
+            fixedLength: hasFixedLen,
+            maxChars: parsedMaxChars
           };
           tf.variableConfig = {
             source: 'USER_INPUT',
@@ -817,7 +989,81 @@ export class CiffSerializer {
       }
 
       return tf;
-    });
+    };
+
+    const hasMultiSub = rawSubImages.length > 1;
+    let subImages: CiffSubImage[] | undefined = undefined;
+
+    if (hasMultiSub) {
+      subImages = rawSubImages.map((si: any, sIdx: number) => {
+        const sh = si.SubHeader || {};
+        const sRawFields = si.Field ? (Array.isArray(si.Field) ? si.Field : [si.Field]) : [];
+        const sWidthHMM = Number(sh.ImageWidth || widthHMM);
+        const sHeightHMM = Number(sh.ImageHeight || heightHMM);
+        const sMaxWidthHMM = Number(sh.MaxImageWidth ? Number(sh.MaxImageWidth) : (maxWidthHMM > 0 ? maxWidthHMM : sWidthHMM));
+        const sMaxHeightHMM = Number(sh.MaxImageHeight ? Number(sh.MaxImageHeight) : (maxHeightHMM > 0 ? maxHeightHMM : sHeightHMM));
+        const refNum = si['@_ImageReference'] ? Number(si['@_ImageReference']) : (sIdx + 1);
+
+        const rawSubRot = sh.ImageRotation !== undefined ? Math.round(Number(sh.ImageRotation) / 10) : undefined;
+        const subOrient = CiffConverter.orientationToRotation(rawSubRot !== undefined ? rawSubRot : (sh.CurrentOrientation ?? 0));
+        const subInverse = sh.Inverse === '1' || sh.Inverse === 1;
+
+        return {
+          id: String(refNum),
+          imageReference: refNum,
+          formatName: sh['@_FormatName'] || sh.FormatName || '1 Head',
+          widthMm: CiffConverter.hundredthsToMm(sMaxWidthHMM > 0 ? sMaxWidthHMM : sWidthHMM),
+          heightMm: CiffConverter.hundredthsToMm(sMaxHeightHMM > 0 ? sMaxHeightHMM : sHeightHMM),
+          maxImageWidthMm: CiffConverter.hundredthsToMm(sMaxWidthHMM > 0 ? sMaxWidthHMM : sWidthHMM),
+          maxImageHeightMm: CiffConverter.hundredthsToMm(sMaxHeightHMM > 0 ? sMaxHeightHMM : sHeightHMM),
+          orientation: subOrient,
+          inverse: subInverse,
+          printHeadAssignment: refNum,
+          fields: sRawFields.map((f: any, fIdx: number) => parseSingleField(f, fIdx))
+        };
+      });
+    }
+
+    const firstSubRawFields = firstSubImage.Field ? (Array.isArray(firstSubImage.Field) ? firstSubImage.Field : [firstSubImage.Field]) : [];
+    const fields: CiffField[] = subImages ? subImages[0].fields : firstSubRawFields.map((f: any, index: number) => parseSingleField(f, index));
+
+    // Trích xuất mapping từ GenericSettings
+    const rawMaps = root.GenericSettings?.ImageMapping?.Map
+      ? (Array.isArray(root.GenericSettings.ImageMapping.Map)
+          ? root.GenericSettings.ImageMapping.Map
+          : [root.GenericSettings.ImageMapping.Map])
+      : [];
+    const firstMapVal = rawMaps.length > 0 ? extractString(rawMaps[0]) : '1';
+
+    let detectedFormatName = subHeader['@_FormatName'] || subHeader.FormatName || 'Default';
+    if (hasMultiSub) {
+      const numWords: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four' };
+      const word = numWords[rawSubImages.length] || String(rawSubImages.length);
+      detectedFormatName = `${rawSubImages.length} Heads - ${word} Different Images`;
+    } else if (printerModel.includes('VJ8520') || printerModel.includes('8510') || printerModel.includes('8610') || designedFor.includes('VJ8520')) {
+      const shFmt = subHeader['@_FormatName'] || subHeader.FormatName || '';
+      if (shFmt === '2 Heads' && firstMapVal === '12') {
+        detectedFormatName = 'Four Heads - Heads 3 and 4 like Heads 1 and 2';
+      } else if (shFmt === '2 Heads' && firstMapVal === '1') {
+        detectedFormatName = 'Two Heads - One Combined Image';
+      } else if (shFmt === '3 Heads' && firstMapVal === '1') {
+        detectedFormatName = 'Three Heads - One Combined Image';
+      } else if (shFmt === '4 Heads' && firstMapVal === '1') {
+        detectedFormatName = 'Four Heads - One Combined Image';
+      } else if (firstMapVal === '12') {
+        detectedFormatName = 'Two Heads - All like Head 1';
+      } else if (firstMapVal === '123') {
+        detectedFormatName = 'Three Heads - All like Head 1';
+      } else if (firstMapVal === '1234') {
+        detectedFormatName = 'Four Heads - All like Head 1';
+      } else {
+        detectedFormatName = 'One Head - One Single Head Image';
+      }
+    }
+
+    const rawDocRot = subHeader.ImageRotation !== undefined ? Math.round(Number(subHeader.ImageRotation) / 10) : undefined;
+    const docOrient = CiffConverter.orientationToRotation(rawDocRot !== undefined ? rawDocRot : (subHeader.CurrentOrientation ?? 0));
+    const docInverse = subHeader.Inverse === '1' || subHeader.Inverse === 1;
 
     return {
       version: root['@_Version'] || '24',
@@ -832,13 +1078,18 @@ export class CiffSerializer {
         printheadWidthMm: CiffConverter.hundredthsToMm(maxWidthHMM > 0 ? maxWidthHMM : widthHMM),
         printheadHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM > 0 ? maxHeightHMM : heightHMM),
         maxImageWidthMm: CiffConverter.hundredthsToMm(maxWidthHMM > 0 ? maxWidthHMM : widthHMM),
-        maxImageHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM > 0 ? maxHeightHMM : heightHMM)
+        maxImageHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM > 0 ? maxHeightHMM : heightHMM),
+        formatName: detectedFormatName,
+        orientation: docOrient,
+        inverse: docInverse
       },
       jobMetadata: {
         jobCode: header.JobCode || 'SAMPLE_JOB',
         description: `Imported from ${printerModel}`,
         dateCalculations: customCalculations
       },
+      subImages,
+      activeSubImageIndex: subImages ? 0 : undefined,
       fields
     };
   }

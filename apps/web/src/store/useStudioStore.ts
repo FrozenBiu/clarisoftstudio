@@ -1,9 +1,23 @@
 import { create } from 'zustand';
-import { CiffDocument, CiffField } from '@claritysoft/ciff-engine';
+import { CiffDocument, CiffField, CiffSubImage } from '@claritysoft/ciff-engine';
 import { toast } from 'sonner';
 import { StudioState, AlignmentType, ModalVisibilityState, CursorCoords } from '../types/studio';
-import { CoderProfile } from '../lib/coderProfiles';
+import { CoderProfile, isTijMultiHeadCoder } from '../lib/coderProfiles';
 import { generateNextFieldName, syncAllMergeFields } from '../lib/fieldUtils';
+
+const MAX_HISTORY = 50;
+
+function pushSnapshot(history: CiffDocument[], currentDoc: CiffDocument | null): CiffDocument[] {
+  if (!currentDoc) return history;
+  const cloned = JSON.parse(JSON.stringify(currentDoc));
+  return [...history.slice(-MAX_HISTORY + 1), cloned];
+}
+
+function syncSubImages(doc: CiffDocument, nextFields: CiffField[]): CiffSubImage[] | undefined {
+  if (!doc.subImages || doc.subImages.length === 0) return undefined;
+  const activeIdx = doc.activeSubImageIndex ?? 0;
+  return doc.subImages.map((sub, i) => (i === activeIdx ? { ...sub, fields: nextFields } : sub));
+}
 
 export const useStudioStore = create<StudioState>((set, get) => ({
   document: null,
@@ -19,22 +33,112 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     isSelectCoderOpen: false,
     isDownloadOpen: false,
     isOptionsOpen: false,
-    isPropertiesOpen: false
+    isPropertiesOpen: false,
+    isSubImagePreviewOpen: false,
+    isFilePropertiesOpen: false
   },
+  currentFilePath: null,
+  isDirty: false,
+  history: [],
+  future: [],
+  selectCoderMode: 'new',
 
   setDocument: (doc) => {
     if (!doc) {
-      set({ document: null, selectedFieldId: null, selectedFieldIds: [] });
+      set({ document: null, selectedFieldId: null, selectedFieldIds: [], currentFilePath: null, isDirty: false, history: [], future: [] });
       return;
     }
     const synced = syncAllMergeFields(doc.fields, doc.targetPrinter.model);
     set({
       document: {
         ...doc,
-        fields: synced
-      }
+        fields: synced,
+        subImages: syncSubImages(doc, synced)
+      },
+      isDirty: true
     });
   },
+
+  loadDocument: (doc, filePath) => {
+    const synced = syncAllMergeFields(doc.fields, doc.targetPrinter.model);
+    set({
+      document: {
+        ...doc,
+        fields: synced,
+        subImages: doc.subImages || syncSubImages(doc, synced)
+      },
+      currentFilePath: filePath || null,
+      isDirty: false,
+      history: [],
+      future: [],
+      selectedFieldId: null,
+      selectedFieldIds: []
+    });
+  },
+
+  markSaved: (filePath) => {
+    set((state) => ({
+      isDirty: false,
+      currentFilePath: filePath || state.currentFilePath
+    }));
+  },
+
+  undo: () => {
+    const { history, future, document: currentDoc } = get();
+    if (history.length === 0 || !currentDoc) return;
+
+    const previousDoc = history[history.length - 1];
+    const newHistory = history.slice(0, -1);
+    const newFuture = [JSON.parse(JSON.stringify(currentDoc)), ...future];
+
+    const validFieldIds = new Set(previousDoc.fields.map((f) => f.id));
+    const nextSelectedIds = get().selectedFieldIds.filter((id) => validFieldIds.has(id));
+
+    set({
+      document: previousDoc,
+      history: newHistory,
+      future: newFuture,
+      isDirty: true,
+      selectedFieldIds: nextSelectedIds,
+      selectedFieldId: nextSelectedIds.length > 0 ? nextSelectedIds[0] : null
+    });
+    toast.info('Đã hoàn tác (Undo)');
+  },
+
+  redo: () => {
+    const { history, future, document: currentDoc } = get();
+    if (future.length === 0 || !currentDoc) return;
+
+    const nextDoc = future[0];
+    const newFuture = future.slice(1);
+    const newHistory = [...history, JSON.parse(JSON.stringify(currentDoc))];
+
+    const validFieldIds = new Set(nextDoc.fields.map((f) => f.id));
+    const nextSelectedIds = get().selectedFieldIds.filter((id) => validFieldIds.has(id));
+
+    set({
+      document: nextDoc,
+      history: newHistory,
+      future: newFuture,
+      isDirty: true,
+      selectedFieldIds: nextSelectedIds,
+      selectedFieldId: nextSelectedIds.length > 0 ? nextSelectedIds[0] : null
+    });
+    toast.info('Đã làm lại (Redo)');
+  },
+
+  saveSnapshot: (customDoc?: CiffDocument) => {
+    const { document: currentDoc, history } = get();
+    const docToSave = customDoc || currentDoc;
+    if (!docToSave) return;
+    set({
+      history: pushSnapshot(history, docToSave),
+      future: []
+    });
+  },
+
+  setCurrentFilePath: (path) => set({ currentFilePath: path }),
+  setIsDirty: (dirty) => set({ isDirty: dirty }),
   setSelectedFieldId: (id) =>
     set({
       selectedFieldId: id,
@@ -75,8 +179,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     })),
 
+  openSelectCoderModal: (mode) =>
+    set((state) => ({
+      selectCoderMode: mode,
+      modals: {
+        ...state.modals,
+        isSelectCoderOpen: true
+      }
+    })),
+
   addField: (field: CiffField) => {
-    const { document: doc } = get();
+    const { document: doc, history } = get();
     if (!doc) {
       toast.info('Vui lòng tạo mới (Ctrl+N) hoặc mở bản tin trước.');
       return;
@@ -87,13 +200,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         ...doc,
         fields: synced
       },
-      selectedFieldId: field.id
+      selectedFieldId: field.id,
+      selectedFieldIds: [field.id],
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.success(`Đã thêm: ${field.name}`);
   },
 
-  updateField: (updated: CiffField) => {
-    const { document: doc } = get();
+  updateField: (updated: CiffField, recordHistory = true) => {
+    const { document: doc, history } = get();
     if (!doc) return;
     const mapped = doc.fields.map((f) => (f.id === updated.id ? updated : f));
     const synced = syncAllMergeFields(mapped, doc.targetPrinter.model);
@@ -101,12 +218,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       document: {
         ...doc,
         fields: synced
-      }
+      },
+      history: recordHistory ? pushSnapshot(history, doc) : history,
+      future: recordHistory ? [] : get().future,
+      isDirty: true
     });
   },
 
-  updateFields: (updatedList: CiffField[]) => {
-    const { document: doc } = get();
+  updateFields: (updatedList: CiffField[], recordHistory = true) => {
+    const { document: doc, history } = get();
     if (!doc) return;
     const updateMap = new Map(updatedList.map((f) => [f.id, f]));
     const mapped = doc.fields.map((f) => updateMap.get(f.id) || f);
@@ -115,12 +235,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       document: {
         ...doc,
         fields: synced
-      }
+      },
+      history: recordHistory ? pushSnapshot(history, doc) : history,
+      future: recordHistory ? [] : get().future,
+      isDirty: true
     });
   },
 
   deleteSelectedField: () => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length === 0) return;
     const deleteSet = new Set(selectedFieldIds);
     set({
@@ -129,13 +252,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         fields: doc.fields.filter((f) => !deleteSet.has(f.id))
       },
       selectedFieldId: null,
-      selectedFieldIds: []
+      selectedFieldIds: [],
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.info(`Đã xóa ${selectedFieldIds.length} phần tử`);
   },
 
   duplicateSelectedField: () => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length === 0) return;
     const targets = doc.fields.filter((f) => selectedFieldIds.includes(f.id));
 
@@ -162,7 +288,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         fields: synced
       },
       selectedFieldIds: duplicatedFields.map((f) => f.id),
-      selectedFieldId: duplicatedFields.length > 0 ? duplicatedFields[0].id : null
+      selectedFieldId: duplicatedFields.length > 0 ? duplicatedFields[0].id : null,
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.success(`Đã nhân bản ${duplicatedFields.length} trường`);
   },
@@ -177,7 +306,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   cutSelectedFields: () => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length === 0) return;
     const targets = doc.fields.filter((f) => selectedFieldIds.includes(f.id));
     const cloned = JSON.parse(JSON.stringify(targets)) as CiffField[];
@@ -189,13 +318,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         fields: doc.fields.filter((f) => !deleteSet.has(f.id))
       },
       selectedFieldId: null,
-      selectedFieldIds: []
+      selectedFieldIds: [],
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.info(`Đã cắt ${cloned.length} trường`);
   },
 
   pasteFields: () => {
-    const { document: doc, clipboard } = get();
+    const { document: doc, clipboard, history } = get();
     if (!doc || clipboard.length === 0) return;
 
     const accumulatedFields = [...doc.fields];
@@ -222,13 +354,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         fields: synced
       },
       selectedFieldIds: pastedFields.map((f) => f.id),
-      selectedFieldId: pastedFields.length > 0 ? pastedFields[0].id : null
+      selectedFieldId: pastedFields.length > 0 ? pastedFields[0].id : null,
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.success(`Đã dán ${pastedFields.length} trường`);
   },
 
   alignSelectedField: (align: AlignmentType) => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length < 2) return;
 
     const refId = selectedFieldIds[0];
@@ -285,13 +420,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       document: {
         ...doc,
         fields: synced
-      }
+      },
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.success(`Đã căn gióng theo trường chuẩn: ${refField.name}`);
   },
 
   spaceSelectedFields: (direction: 'horizontal' | 'vertical', spacingMm: number) => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length < 2) return;
 
     const refId = selectedFieldIds[0];
@@ -375,13 +513,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       document: {
         ...doc,
         fields: synced
-      }
+      },
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
     toast.success(`Đã căn khoảng cách ${spacingMm} mm theo trường chuẩn: ${refField.name}`);
   },
 
   nudgeSelectedField: (dxMm: number, dyMm: number) => {
-    const { document: doc, selectedFieldIds } = get();
+    const { document: doc, selectedFieldIds, history } = get();
     if (!doc || selectedFieldIds.length === 0) return;
     const setIds = new Set(selectedFieldIds);
     const updated = doc.fields.map((f) => {
@@ -397,7 +538,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       document: {
         ...doc,
         fields: synced
-      }
+      },
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
   },
 
@@ -413,7 +557,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   setDateCalculations: (templates: import('../lib/dateFormatter').DateCalculationTemplate[]) => {
-    const { document: doc } = get();
+    const { document: doc, history } = get();
     if (!doc) return;
     set({
       document: {
@@ -422,17 +566,44 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           ...doc.jobMetadata,
           dateCalculations: templates
         }
-      }
+      },
+      history: pushSnapshot(history, doc),
+      future: [],
+      isDirty: true
     });
   },
 
-  selectCoderConfirm: (coder: CoderProfile, width: number, height: number) => {
-    const { document: doc } = get();
+  selectCoderConfirm: (coder: CoderProfile, width: number, height: number, formatName?: string) => {
+    const { document: doc, history, selectCoderMode } = get();
     const fullModelName = coder.mode ? `${coder.model} - ${coder.mode}` : coder.model;
 
-    if (!doc) {
+    // Xác định xem có phải chế độ TIJ nhiều Sub-Image độc lập không (Different Heads)
+    let subImageCount = 1;
+    if (isTijMultiHeadCoder(coder.model)) {
+      if (formatName?.includes('Two Different') || formatName?.includes('2h_diff')) subImageCount = 2;
+      else if (formatName?.includes('Three Different') || formatName?.includes('3h_diff')) subImageCount = 3;
+      else if (formatName?.includes('Four Different') || formatName?.includes('4h_diff')) subImageCount = 4;
+    }
+
+    const hasMultiSub = subImageCount > 1;
+
+    if (!doc || selectCoderMode === 'new') {
+      const generatedSubImages: CiffSubImage[] | undefined = hasMultiSub
+        ? Array.from({ length: subImageCount }).map((_, idx) => ({
+            id: String(idx + 1),
+            imageReference: idx + 1,
+            formatName: '1 Head',
+            widthMm: width,
+            heightMm: 12.7,
+            maxImageWidthMm: 149.99,
+            maxImageHeightMm: 12.7,
+            printHeadAssignment: idx + 1,
+            fields: []
+          }))
+        : undefined;
+
       const newDoc: CiffDocument = {
-        version: '1.0',
+        version: isTijMultiHeadCoder(coder.model) || coder.category === 'CIJ' ? '23' : '24',
         header: {
           units: 'HundredthsOfMM',
           versionInfo: 'Version 4.510 SP20',
@@ -443,18 +614,49 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           model: coder.model,
           dpi: coder.dpi,
           printheadWidthMm: width,
-          printheadHeightMm: height
+          printheadHeightMm: hasMultiSub ? 12.7 : height,
+          formatName: formatName || 'Default'
         },
         jobMetadata: {
           jobCode: 'UNTITLED',
           description: 'New Message',
           dateCalculations: []
         },
+        subImages: generatedSubImages,
+        activeSubImageIndex: 0,
         fields: []
       };
-      set({ document: newDoc });
+      set({
+        document: newDoc,
+        selectedFieldId: null,
+        selectedFieldIds: [],
+        currentFilePath: null,
+        history: [],
+        future: [],
+        isDirty: true
+      });
       toast.success(`Đã tạo bản tin mới cho máy in ${fullModelName} (${width}x${height}mm)`);
     } else {
+      // Chế độ 'change': Giữ nguyên toàn bộ fields và metadata
+      let updatedSubImages: CiffSubImage[] | undefined = undefined;
+      if (hasMultiSub) {
+        // Giữ lại fields hiện tại cho Sub-Image 1
+        updatedSubImages = Array.from({ length: subImageCount }).map((_, idx) => {
+          const prevSub = doc.subImages?.[idx];
+          return {
+            id: String(idx + 1),
+            imageReference: idx + 1,
+            formatName: '1 Head',
+            widthMm: width,
+            heightMm: 12.7,
+            maxImageWidthMm: 149.99,
+            maxImageHeightMm: 12.7,
+            printHeadAssignment: idx + 1,
+            fields: idx === (doc.activeSubImageIndex ?? 0) ? doc.fields : (prevSub?.fields || [])
+          };
+        });
+      }
+
       set({
         document: {
           ...doc,
@@ -466,11 +668,47 @@ export const useStudioStore = create<StudioState>((set, get) => ({
             model: coder.model,
             dpi: coder.dpi,
             printheadWidthMm: width,
-            printheadHeightMm: height
-          }
-        }
+            printheadHeightMm: hasMultiSub ? 12.7 : height,
+            formatName: formatName || doc.targetPrinter.formatName || 'Default'
+          },
+          subImages: updatedSubImages,
+          activeSubImageIndex: hasMultiSub ? (doc.activeSubImageIndex ?? 0) : undefined
+        },
+        history: pushSnapshot(history, doc),
+        future: [],
+        isDirty: true
       });
-      toast.success(`Đã chọn coder: ${fullModelName} (${width}x${height}mm)`);
+      toast.success(`Đã đổi Coder sang: ${fullModelName} (${width}x${height}mm) - Nội dung được giữ nguyên`);
     }
+  },
+
+  setActiveSubImage: (index: number) => {
+    const { document: doc } = get();
+    if (!doc || !doc.subImages || !doc.subImages[index]) return;
+
+    const currentActive = doc.activeSubImageIndex ?? 0;
+    const updatedSubImages = doc.subImages.map((sub, i) =>
+      i === currentActive ? { ...sub, fields: doc.fields } : sub
+    );
+
+    const targetSub = updatedSubImages[index];
+    const synced = syncAllMergeFields(targetSub.fields, doc.targetPrinter.model);
+    set({
+      document: {
+        ...doc,
+        subImages: updatedSubImages,
+        activeSubImageIndex: index,
+        fields: synced,
+        targetPrinter: {
+          ...doc.targetPrinter,
+          printheadWidthMm: targetSub.widthMm,
+          printheadHeightMm: targetSub.heightMm
+        }
+      },
+      selectedFieldId: null,
+      selectedFieldIds: [],
+      isDirty: true
+    });
+    toast.info(`Đang thiết kế: Sub-Image ${index + 1} (Print Head ${index + 1})`);
   }
 }));

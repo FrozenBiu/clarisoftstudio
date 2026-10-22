@@ -10,6 +10,7 @@ import { AlignmentType } from '../types/studio';
 interface HeaderProps {
   document: CiffDocument | null;
   onDocumentChange: (doc: CiffDocument) => void;
+  onLoadDocument?: (doc: CiffDocument, filePath?: string) => void;
   onNewClick: () => void;
   zoom: number;
   onZoomChange: (z: number) => void;
@@ -29,17 +30,26 @@ interface HeaderProps {
   onAlign?: (type: AlignmentType) => void;
   onOpenSpacing?: (direction: 'horizontal' | 'vertical') => void;
   onRotate?: (direction: 'left' | 'right') => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onOpenChangeCoderModal?: () => void;
+  onOpenSubImagePreview?: () => void;
+  onOpenFilePropertiesModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   document: doc,
   onDocumentChange,
+  onLoadDocument,
   onNewClick,
   zoom,
   onZoomChange,
   onOpenDownloadModal,
   onOpenOptionsModal,
   onOpenPropertiesModal,
+  onOpenFilePropertiesModal,
   onDeleteSelected,
   onDuplicateSelected,
   onCutSelected,
@@ -52,9 +62,25 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleToolbar,
   onAlign,
   onOpenSpacing,
-  onRotate
+  onRotate,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onOpenChangeCoderModal,
+  onOpenSubImagePreview
 }) => {
   const { saveCiff, openCiff, exportUsb } = useCiffFileIO();
+
+  const handleOpenCiff = () => {
+    openCiff((parsed, filePath) => {
+      if (onLoadDocument) {
+        onLoadDocument(parsed, filePath);
+      } else {
+        onDocumentChange(parsed);
+      }
+    });
+  };
 
   const handleAlign = (type: AlignmentType) => {
     if (onAlign) {
@@ -116,17 +142,19 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <div className="bg-[#f0f0f0] border-b border-slate-400 select-none flex flex-col z-30 font-sans text-[13px]">
+    <div className="bg-[#f0f0f0] border-b border-slate-400 select-none flex flex-col relative z-50 font-sans text-[13px]">
       {/* 1. Menu Bar */}
       <MenuBar
         document={doc}
         onNewClick={onNewClick}
-        onOpenCiff={() => openCiff(onDocumentChange)}
+        onOpenCiff={handleOpenCiff}
         onSaveCiff={() => saveCiff(doc)}
+        onSaveAsCiff={() => saveCiff(doc, true)}
         onExportUsb={() => exportUsb(doc)}
         onOpenDownloadModal={onOpenDownloadModal}
         onOpenOptionsModal={onOpenOptionsModal}
         onOpenPropertiesModal={onOpenPropertiesModal}
+        onOpenFilePropertiesModal={onOpenFilePropertiesModal}
         onDeleteSelected={onDeleteSelected}
         onDuplicateSelected={onDuplicateSelected}
         onCutSelected={onCutSelected}
@@ -142,6 +170,11 @@ export const Header: React.FC<HeaderProps> = ({
         onToggleToolbar={onToggleToolbar}
         zoom={zoom}
         onZoomChange={onZoomChange}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onOpenSubImagePreview={onOpenSubImagePreview}
       />
 
       {/* 2 & 3. Toolbars */}
@@ -153,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
             selectedFieldIds={selectedFieldIds}
             zoom={zoom}
             onNewClick={onNewClick}
-            onOpenCiff={() => openCiff(onDocumentChange)}
+            onOpenCiff={handleOpenCiff}
             onSaveCiff={() => saveCiff(doc)}
             onOpenDownloadModal={onOpenDownloadModal}
             onOpenOptionsModal={onOpenOptionsModal}
@@ -167,6 +200,10 @@ export const Header: React.FC<HeaderProps> = ({
             onOpenSpacing={onOpenSpacing}
             onRotate={handleRotate}
             onZoomChange={onZoomChange}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            canUndo={canUndo}
+            canRedo={canRedo}
           />
 
           <FormatToolbar
@@ -175,6 +212,8 @@ export const Header: React.FC<HeaderProps> = ({
             onZoomChange={onZoomChange}
             onDocumentChange={onDocumentChange}
             onExportUsb={() => exportUsb(doc)}
+            onOpenChangeCoderModal={onOpenChangeCoderModal || (() => {})}
+            onOpenSubImagePreview={onOpenSubImagePreview}
           />
         </>
       )}

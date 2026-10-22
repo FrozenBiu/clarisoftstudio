@@ -27,6 +27,7 @@ export interface FieldItemProps {
   zoom: number;
   mmToPx: number;
   isCij: boolean;
+  isCanvasInverse?: boolean;
   barcodeImage?: string;
   customCalculations?: import('../lib/dateFormatter').DateCalculationTemplate[];
   onSelect: (id: string, isMulti?: boolean) => void;

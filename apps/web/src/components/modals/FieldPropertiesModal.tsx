@@ -381,8 +381,8 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     });
   };
 
-  // Kiểm tra tính hợp lệ và trùng lặp của Field Name
-  const validateFieldName = (): boolean => {
+  // Kiểm tra tính hợp lệ của trường
+  const validateField = (): boolean => {
     if (!draftField) return false;
     const trimmed = draftField.name ? draftField.name.trim() : "";
     if (!trimmed) {
@@ -395,22 +395,77 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
       );
       return false;
     }
+
+    if (isText) {
+      const tf = draftField as TextField;
+      if (
+        tf.textCategory === "User Entered Text" &&
+        tf.userEnteredConfig?.fixedLength
+      ) {
+        const maxChars = tf.userEnteredConfig.maxChars || 12;
+        const currentLen = (tf.content || "").length;
+        if (currentLen > maxChars) {
+          toast.error(
+            "Length of entered text exceeds maximum length for Default Text",
+          );
+          return false;
+        }
+      }
+    }
+
     return true;
   };
 
+  const getSanitizedField = (): CiffField | null => {
+    if (!draftField) return null;
+    let sanitized: CiffField = { ...draftField, name: draftField.name.trim() };
+    if (isText) {
+      const tf = sanitized as TextField;
+      if (
+        tf.textCategory === "User Entered Text" &&
+        tf.userEnteredConfig?.fixedLength
+      ) {
+        const maxChars = tf.userEnteredConfig.maxChars || 12;
+        const padded = (tf.content || "").padEnd(maxChars, " ");
+        const isCij = isCijCoder(coderModel);
+        const currentFont =
+          tf.fontFace || (isCij ? "5 high International" : "Arial");
+        const currentPtOrDots = isCij
+          ? tf.fontSizeDots || 5
+          : tf.fontSizePt || 11;
+        const bounds = calculateFieldTextBounds(
+          padded,
+          currentFont,
+          currentPtOrDots,
+          isCij,
+          !!tf.bold,
+          tf.widthPercentage || 100,
+        );
+        sanitized = {
+          ...tf,
+          content: padded,
+          defaultText: padded,
+          widthMm: bounds.widthMm,
+          heightMm: bounds.heightMm,
+        } as TextField;
+      }
+    }
+    return sanitized;
+  };
+
   const handleApply = () => {
-    if (!draftField) return;
-    if (!validateFieldName()) return;
-    const sanitized = { ...draftField, name: draftField.name.trim() };
+    if (!validateField()) return;
+    const sanitized = getSanitizedField();
+    if (!sanitized) return;
     setDraftField(sanitized);
     onSave(sanitized);
     toast.success(`Đã cập nhật thuộc tính: ${sanitized.name}`);
   };
 
   const handleOk = () => {
-    if (!draftField) return;
-    if (!validateFieldName()) return;
-    const sanitized = { ...draftField, name: draftField.name.trim() };
+    if (!validateField()) return;
+    const sanitized = getSanitizedField();
+    if (!sanitized) return;
     onSave(sanitized);
     toast.success(`Đã cập nhật thuộc tính: ${sanitized.name}`);
     onClose();
@@ -1291,33 +1346,85 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                           type="number"
                           min="1"
                           max="256"
-                          value={userConf.maxChars || tf.content?.length || 12}
+                          disabled={!isUserEntered || !userConf.fixedLength}
+                          value={userConf.maxChars ?? tf.content?.length ?? 12}
                           onChange={(e) => {
-                            const val = parseInt(e.target.value, 10) || 12;
+                            const val = parseInt(e.target.value, 10) || 1;
+                            const isCij = isCijCoder(coderModel);
+                            const currentContent = tf.content || "DefaultText";
+                            const padded = currentContent.padEnd(val, " ");
+                            const currentFont =
+                              tf.fontFace ||
+                              (isCij ? "5 high International" : "Arial");
+                            const currentPtOrDots = isCij
+                              ? tf.fontSizeDots || 5
+                              : tf.fontSizePt || 11;
+                            const bounds = calculateFieldTextBounds(
+                              padded,
+                              currentFont,
+                              currentPtOrDots,
+                              isCij,
+                              !!tf.bold,
+                              tf.widthPercentage || 100,
+                            );
                             setDraftField({
                               ...tf,
+                              widthMm: bounds.widthMm,
+                              heightMm: bounds.heightMm,
                               userEnteredConfig: {
                                 ...userConf,
                                 maxChars: val,
                               },
                             });
                           }}
-                          className="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800 focus:outline-none"
+                          className={`w-16 border border-slate-300 rounded px-2 py-1 text-xs font-mono focus:outline-none ${
+                            !isUserEntered || !userConf.fixedLength
+                              ? "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                              : "bg-white text-slate-800"
+                          }`}
                         />
-                        <label className="flex items-center gap-1.5 text-[13px] font-normal text-slate-700 cursor-pointer select-none">
+                        <label className={`flex items-center gap-1.5 text-[13px] font-normal select-none ${
+                          !isUserEntered ? "text-slate-400 cursor-not-allowed" : "text-slate-700 cursor-pointer"
+                        }`}>
                           <input
                             type="checkbox"
+                            disabled={!isUserEntered}
                             checked={!!userConf.fixedLength}
                             onChange={(e) => {
+                              const checked = e.target.checked;
+                              const maxChars =
+                                userConf.maxChars || tf.content?.length || 6;
+                              const isCij = isCijCoder(coderModel);
+                              const currentContent = tf.content || "DefaultText";
+                              const textToMeasure = checked
+                                ? currentContent.padEnd(maxChars, " ")
+                                : currentContent;
+                              const currentFont =
+                                tf.fontFace ||
+                                (isCij ? "5 high International" : "Arial");
+                              const currentPtOrDots = isCij
+                                ? tf.fontSizeDots || 5
+                                : tf.fontSizePt || 11;
+                              const bounds = calculateFieldTextBounds(
+                                textToMeasure,
+                                currentFont,
+                                currentPtOrDots,
+                                isCij,
+                                !!tf.bold,
+                                tf.widthPercentage || 100,
+                              );
                               setDraftField({
                                 ...tf,
+                                widthMm: bounds.widthMm,
+                                heightMm: bounds.heightMm,
                                 userEnteredConfig: {
                                   ...userConf,
-                                  fixedLength: e.target.checked,
+                                  fixedLength: checked,
+                                  maxChars,
                                 },
                               });
                             }}
-                            className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer"
+                            className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer disabled:cursor-not-allowed"
                           />
                           <span>Fixed Length</span>
                         </label>
@@ -1330,51 +1437,64 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     <span className="text-slate-600 text-xs block mb-1">
                       Default Text
                     </span>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        disabled={isMerge}
-                        value={tf.content}
-                        onChange={(e) => {
-                          const newContent = e.target.value;
-                          const isCij = isCijCoder(coderModel);
-                          const currentFont =
-                            tf.fontFace ||
-                            (isCij ? "5 high International" : "Arial");
-                          const currentPtOrDots = isCij
-                            ? tf.fontSizeDots || 5
-                            : tf.fontSizePt || 11;
-                          const bounds = calculateFieldTextBounds(
-                            newContent,
-                            currentFont,
-                            currentPtOrDots,
-                            isCij,
-                            !!tf.bold,
-                            tf.widthPercentage || 100,
-                          );
-                          setDraftField({
-                            ...tf,
-                            content: newContent,
-                            defaultText: newContent,
-                            widthMm: bounds.widthMm,
-                            heightMm: bounds.heightMm,
-                            ...(isCij ? { fontSizeDots: bounds.dots } : {}),
-                          } as TextField);
-                        }}
-                        className={`flex-1 border border-slate-300 rounded px-2.5 py-1 text-xs font-mono text-slate-800 ${
-                          isMerge
-                            ? "bg-slate-100 cursor-not-allowed opacity-80"
-                            : "bg-white"
-                        }`}
-                      />
-                      {isMerge && (
-                        <button
-                          type="button"
-                          onClick={() => setIsMergerOpen(true)}
-                          className="px-4 py-1 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded text-xs text-slate-800 font-medium shadow-sm transition-colors whitespace-nowrap"
-                        >
-                          Merge...
-                        </button>
+                    <div className="flex flex-col gap-1">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          disabled={isMerge}
+                          value={tf.content}
+                          onChange={(e) => {
+                            const newContent = e.target.value;
+                            const isCij = isCijCoder(coderModel);
+                            const currentFont =
+                              tf.fontFace ||
+                              (isCij ? "5 high International" : "Arial");
+                            const currentPtOrDots = isCij
+                              ? tf.fontSizeDots || 5
+                              : tf.fontSizePt || 11;
+                            const textToMeasure =
+                              isUserEntered && userConf.fixedLength && userConf.maxChars
+                                ? newContent.padEnd(userConf.maxChars, " ")
+                                : newContent;
+                            const bounds = calculateFieldTextBounds(
+                              textToMeasure,
+                              currentFont,
+                              currentPtOrDots,
+                              isCij,
+                              !!tf.bold,
+                              tf.widthPercentage || 100,
+                            );
+                            setDraftField({
+                              ...tf,
+                              content: newContent,
+                              defaultText: newContent,
+                              widthMm: bounds.widthMm,
+                              heightMm: bounds.heightMm,
+                              ...(isCij ? { fontSizeDots: bounds.dots } : {}),
+                            } as TextField);
+                          }}
+                          className={`flex-1 border rounded px-2.5 py-1 text-xs font-mono text-slate-800 focus:outline-none ${
+                            isMerge
+                              ? "bg-slate-100 cursor-not-allowed opacity-80 border-slate-300"
+                              : isUserEntered && userConf.fixedLength && (tf.content?.length || 0) > (userConf.maxChars || 0)
+                                ? "border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/30"
+                                : "bg-white border-slate-300 focus:ring-1 focus:ring-blue-500"
+                          }`}
+                        />
+                        {isMerge && (
+                          <button
+                            type="button"
+                            onClick={() => setIsMergerOpen(true)}
+                            className="px-4 py-1 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded text-xs text-slate-800 font-medium shadow-sm transition-colors whitespace-nowrap"
+                          >
+                            Merge...
+                          </button>
+                        )}
+                      </div>
+                      {isUserEntered && userConf.fixedLength && (tf.content?.length || 0) > (userConf.maxChars || 0) && (
+                        <span className="text-[11px] text-red-600 font-medium">
+                          Length of entered text ({(tf.content || '').length}) exceeds maximum length ({userConf.maxChars})
+                        </span>
                       )}
                     </div>
                   </div>

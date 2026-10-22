@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { useStudioStore } from '../store/useStudioStore';
+import { useCiffFileIO } from './useCiffFileIO';
 
 export function useKeyboardShortcuts() {
   const document = useStudioStore((s) => s.document);
@@ -12,6 +13,10 @@ export function useKeyboardShortcuts() {
   const pasteFields = useStudioStore((s) => s.pasteFields);
   const nudgeSelectedField = useStudioStore((s) => s.nudgeSelectedField);
   const setModalOpen = useStudioStore((s) => s.setModalOpen);
+  const openSelectCoderModal = useStudioStore((s) => s.openSelectCoderModal);
+  const undo = useStudioStore((s) => s.undo);
+  const redo = useStudioStore((s) => s.redo);
+  const { saveCiff, openCiff } = useCiffFileIO();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -21,6 +26,21 @@ export function useKeyboardShortcuts() {
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         deleteSelectedField();
+      } else if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey) && e.shiftKey) {
+        e.preventDefault();
+        redo();
+      } else if (e.key === 'y' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        redo();
+      } else if (e.key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        saveCiff(document);
+      } else if (e.key === 'o' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        openCiff();
       } else if (e.key === 'c' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         copySelectedFields();
@@ -35,7 +55,7 @@ export function useKeyboardShortcuts() {
         duplicateSelectedField();
       } else if (e.key === 'n' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        setModalOpen('isSelectCoderOpen', true);
+        openSelectCoderModal('new');
       } else if (e.key === 'p' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         setModalOpen('isDownloadOpen', true);
@@ -72,6 +92,10 @@ export function useKeyboardShortcuts() {
     cutSelectedFields,
     pasteFields,
     nudgeSelectedField,
-    setModalOpen
+    setModalOpen,
+    saveCiff,
+    openCiff,
+    undo,
+    redo
   ]);
 }

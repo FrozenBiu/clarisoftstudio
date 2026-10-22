@@ -171,22 +171,83 @@ async function runTests() {
     const originalDoc = CiffSerializer.deserialize(sampleContent);
     console.log(`   Model: ${originalDoc.targetPrinter.model}`);
     console.log(`   Kích thước: ${originalDoc.targetPrinter.printheadWidthMm} x ${originalDoc.targetPrinter.printheadHeightMm} mm`);
-    console.log(`   Số trường: ${originalDoc.fields.length} (Kỳ vọng: 6)`);
+    console.log(`   Số trường: ${originalDoc.fields.length} (Kỳ vọng: 15)`);
     originalDoc.fields.forEach((f, idx) => {
-      console.log(`     [${idx + 1}] ${f.name} (${f.type}) @ (${f.xMm}, ${f.yMm}) mm -> "${(f as any).content || ''}"`);
+      console.log(`     [${idx + 1}] ${f.name} (${f.type}) @ (${f.xMm}, ${f.yMm}) mm -> "${(f as any).content || ''}"${(f as any).bold ? ' [BOLD]' : ''}`);
     });
 
-    if (originalDoc.fields.length !== 6) {
-      throw new Error(`Đọc sample_job.ciff thất bại, số trường: ${originalDoc.fields.length} !== 6`);
+    if (originalDoc.fields.length !== 15) {
+      throw new Error(`Đọc sample_job.ciff thất bại, số trường: ${originalDoc.fields.length} !== 15`);
     }
+
+    const field12 = originalDoc.fields.find(f => f.name === 'Field12') as TextField;
+    if (!field12) {
+      throw new Error('Không tìm thấy trường Field12 trong sample_job.ciff');
+    }
+    if (!field12.userEnteredConfig?.fixedLength) {
+      throw new Error(`Trường Field12 phải có fixedLength = true, nhưng nhận được: ${field12.userEnteredConfig?.fixedLength}`);
+    }
+    if (field12.userEnteredConfig?.maxChars !== 11) {
+      throw new Error(`Trường Field12 phải có maxChars = 11, nhưng nhận được: ${field12.userEnteredConfig?.maxChars}`);
+    }
+    if (field12.content !== '123        ') {
+      throw new Error(`Trường Field12 phải được bù dấu cách thành 11 ký tự ("123        "), nhưng nhận được: "${field12.content}"`);
+    }
+    console.log(`   -> Xác nhận trường Field12 đọc thành công với fixedLength = ${field12.userEnteredConfig.fixedLength}, maxChars = ${field12.userEnteredConfig.maxChars}, content = "${field12.content}" (độ dài: ${field12.content.length})`);
 
     // Kiểm tra serialize lại bản tin gốc
     const reserialized = CiffSerializer.serialize(originalDoc);
     const roundtripDoc = CiffSerializer.deserialize(reserialized);
-    if (roundtripDoc.fields.length !== 6) {
-      throw new Error('Roundtrip serialization cho bản tin gốc thất bại!');
+    if (roundtripDoc.fields.length !== 15) {
+      throw new Error(`Roundtrip serialization cho bản tin gốc thất bại, số trường: ${roundtripDoc.fields.length} !== 15`);
     }
-    console.log('   -> Roundtrip Serialize & Deserialize file gốc thành công!');
+
+    const roundtrip12 = roundtripDoc.fields.find(f => f.name === 'Field12') as TextField;
+    if (!roundtrip12 || !roundtrip12.userEnteredConfig?.fixedLength || roundtrip12.userEnteredConfig?.maxChars !== 11 || roundtrip12.content !== '123        ') {
+      throw new Error('Roundtrip serialization làm mất thuộc tính fixedLength hoặc bù khoảng trắng của trường Field12!');
+    }
+    console.log('   -> Roundtrip Serialize & Deserialize file gốc thành công (bảo toàn 100% thuộc tính Fixed Length, MaxNoOfChars & Bù dấu cách)!');
+    // 7. Kiểm thử đọc và xuất bản tin đa đầu in TIJ 8520 (sample_job_TIJ_8520_2heads_two-different.ciff)
+    const tijSamplePath = path.resolve(process.cwd(), '../../source/jobs/sample_job_TIJ_8520_2heads_two-different.ciff');
+    if (fs.existsSync(tijSamplePath)) {
+      console.log('\n7. Kiểm thử đọc file TIJ 8520 2 đầu in (sample_job_TIJ_8520_2heads_two-different.ciff):');
+      const tijBuffer = fs.readFileSync(tijSamplePath);
+      const tijContent = tijBuffer.toString('utf16le');
+      const tijDoc = CiffSerializer.deserialize(tijContent);
+
+      console.log(`   Model: ${tijDoc.targetPrinter.model}, DPI: ${tijDoc.targetPrinter.dpi}, Format: ${tijDoc.targetPrinter.formatName}`);
+      console.log(`   Số SubImage: ${tijDoc.subImages?.length} (Kỳ vọng: 2)`);
+      if (!tijDoc.subImages || tijDoc.subImages.length !== 2) {
+        throw new Error(`Số lượng SubImage phải là 2, nhận được: ${tijDoc.subImages?.length}`);
+      }
+      if (tijDoc.targetPrinter.dpi !== 600) {
+        throw new Error(`DPI của VJ8520 phải là 600, nhận được: ${tijDoc.targetPrinter.dpi}`);
+      }
+      if (tijDoc.subImages[0].widthMm !== 149.99 || tijDoc.subImages[0].heightMm !== 12.7) {
+        throw new Error(`Kích thước SubImage 1 phải là 149.99 x 12.7mm, nhận được: ${tijDoc.subImages[0].widthMm} x ${tijDoc.subImages[0].heightMm}`);
+      }
+
+      // Serialize lại và kiểm tra tính toàn vẹn
+      const tijXml = CiffSerializer.serialize(tijDoc);
+      if (!tijXml.includes('Version="23"')) {
+        throw new Error('TIJ CIFF XML phải có Version="23"');
+      }
+      if (!tijXml.includes('<XRes>0.236220</XRes>')) {
+        throw new Error('TIJ CIFF XML phải có <XRes>0.236220</XRes>');
+      }
+      if (!tijXml.includes('<PitchResolution>10</PitchResolution>')) {
+        throw new Error('TIJ CIFF XML phải có <PitchResolution>10</PitchResolution>');
+      }
+      if (!tijXml.includes('<Map SubIMageRef="1">1</Map>') || !tijXml.includes('<Map SubIMageRef="2">2</Map>')) {
+        throw new Error('TIJ CIFF XML phải có ImageMapping cho cả 2 SubImage!');
+      }
+
+      const reParsedTij = CiffSerializer.deserialize(tijXml);
+      if (reParsedTij.subImages?.length !== 2) {
+        throw new Error('Roundtrip deserialize mất SubImage!');
+      }
+      console.log('   -> Roundtrip TIJ 8520 2 đầu in Different thành công (khớp Version 23, XRes, SubImages, Font Pitch Resolution & ImageMapping)!');
+    }
   } else {
     console.log('   (Không tìm thấy sample_job.ciff tại đường dẫn tương đối)');
   }
