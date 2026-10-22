@@ -1,11 +1,50 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { CiffField, TextField, BarcodeField, GraphicField, TextCategoryType, PromptValueType } from '@claritysoft/ciff-engine';
-import { isCijCoder } from '../../lib/coderProfiles';
-import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../../lib/cijFonts';
-import { isFieldNameDuplicate, evaluateMergeField } from '../../lib/fieldUtils';
-import { FieldMergerModal } from './FieldMergerModal';
-import { useSystemFonts } from '../../hooks/useSystemFonts';
-import { toast } from 'sonner';
+import React, { useState, useEffect, useRef } from "react";
+import {
+  CiffField,
+  TextField,
+  BarcodeField,
+  GraphicField,
+  TextCategoryType,
+  PromptValueType,
+  TimeSeparatorType,
+  DateSeparatorType,
+  DateFieldType,
+  DateOffsetUnit,
+} from "@claritysoft/ciff-engine";
+import { isCijCoder } from "../../lib/coderProfiles";
+import {
+  CIJ_FONTS,
+  getCijFontByName,
+  calculateCijTextBounds,
+  calculateFieldTextBounds,
+} from "../../lib/cijFonts";
+import { isFieldNameDuplicate, evaluateMergeField } from "../../lib/fieldUtils";
+import {
+  isTimeField,
+  formatTime,
+  formatTokens,
+  TIME_FORMAT_OPTIONS,
+  TIME_SEPARATOR_OPTIONS,
+} from "../../lib/timeFormatter";
+import {
+  isDateField,
+  formatDate,
+  formatDateTokens,
+  parseDateFormatToTokens,
+  normalizeDateTokens,
+  DATE_FORMAT_OPTIONS,
+  DATE_SEPARATOR_OPTIONS,
+  DEFAULT_CALCULATION_TEMPLATES,
+  getOffsetDaysForDateConfig,
+  getDocumentCalculations,
+  DateCalculationTemplate,
+} from "../../lib/dateFormatter";
+import { FieldMergerModal } from "./FieldMergerModal";
+import { AdvancedTimeBuilderModal } from "./AdvancedTimeBuilderModal";
+import { AdvancedDateBuilderModal } from "./AdvancedDateBuilderModal";
+import { DateCalculationManagerModal } from "./DateCalculationManagerModal";
+import { useSystemFonts } from "../../hooks/useSystemFonts";
+import { toast } from "sonner";
 
 interface FieldPropertiesModalProps {
   isOpen: boolean;
@@ -14,6 +53,8 @@ interface FieldPropertiesModalProps {
   onSave: (updated: CiffField) => void;
   coderModel?: string;
   existingFields?: CiffField[];
+  customCalculations?: DateCalculationTemplate[];
+  onUpdateCustomCalculations?: (templates: DateCalculationTemplate[]) => void;
 }
 
 export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
@@ -22,12 +63,22 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   onClose,
   onSave,
   coderModel,
-  existingFields = []
+  existingFields = [],
+  customCalculations = [],
+  onUpdateCustomCalculations,
 }) => {
-  const [activeTab, setActiveTab] = useState<'text' | 'font' | 'general' | 'barcode'>('text');
+  const [activeTab, setActiveTab] = useState<
+    "text" | "font" | "general" | "barcode"
+  >("text");
   const [draftField, setDraftField] = useState<CiffField | null>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
   const [isMergerOpen, setIsMergerOpen] = useState<boolean>(false);
+  const [isAdvancedTimeOpen, setIsAdvancedTimeOpen] = useState<boolean>(false);
+  const [isAdvancedDateOpen, setIsAdvancedDateOpen] = useState<boolean>(false);
+  const [isCalcManagerOpen, setIsCalcManagerOpen] = useState<boolean>(false);
+  const calculationTemplates = getDocumentCalculations(customCalculations);
   const modalRef = useRef<HTMLDivElement>(null);
   const prevFieldIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
@@ -40,7 +91,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
       if (isJustOpened || isDifferentField) {
         setDraftField({ ...field });
-        setActiveTab(field.type === 'BARCODE' ? 'barcode' : 'text');
+        setActiveTab(field.type === "BARCODE" ? "barcode" : "text");
         prevFieldIdRef.current = field.id;
       } else {
         // Đang mở cùng một field (ví dụ sau khi bấm Apply), cập nhật dữ liệu nhưng giữ nguyên tab hiện tại
@@ -63,7 +114,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
         if (window.innerWidth >= 950) {
           initialX = Math.max(20, window.innerWidth - modalWidth - 40);
-          initialY = Math.max(20, Math.min(80, (window.innerHeight - modalHeight) / 2));
+          initialY = Math.max(
+            20,
+            Math.min(80, (window.innerHeight - modalHeight) / 2),
+          );
         } else {
           initialX = Math.max(10, (window.innerWidth - modalWidth) / 2);
           initialY = Math.max(10, (window.innerHeight - modalHeight) / 2);
@@ -77,23 +131,25 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
   // Xử lý kéo thả (drag & drop) hộp thoại theo Title Bar
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest("button")) return;
     e.preventDefault();
 
     const startMouseX = e.clientX;
     const startMouseY = e.clientY;
-    const startPosX = position?.x ?? Math.max(10, (window.innerWidth - 490) / 2);
-    const startPosY = position?.y ?? Math.max(10, (window.innerHeight - 560) / 2);
+    const startPosX =
+      position?.x ?? Math.max(10, (window.innerWidth - 490) / 2);
+    const startPosY =
+      position?.y ?? Math.max(10, (window.innerHeight - 560) / 2);
 
     const onMouseMove = (moveEvent: MouseEvent) => {
       const dx = moveEvent.clientX - startMouseX;
@@ -115,29 +171,228 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     };
 
     const onMouseUp = () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
   };
 
   if (!isOpen || !draftField) return null;
 
-  const isText = draftField.type === 'TEXT_FIXED' || draftField.type === 'TEXT_VARIABLE';
-  const isBarcode = draftField.type === 'BARCODE';
+  const isDate = isDateField(draftField);
+  const isTime = !isDate && isTimeField(draftField);
+  const isText =
+    (draftField.type === "TEXT_FIXED" || draftField.type === "TEXT_VARIABLE") &&
+    !isTime &&
+    !isDate;
+  const isTextOrTime = isText || isTime || isDate;
+  const isBarcode = draftField.type === "BARCODE";
+
+  // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
+  const updateTimeField = (
+    newFormat: string,
+    newSep: TimeSeparatorType,
+    customFormat?: string,
+    timeToUse?: "Coder Time" | "PC Time",
+    isAdvanced?: boolean,
+    selectedTokens?: string[],
+  ) => {
+    if (!draftField) return;
+    const tf = draftField as TextField;
+    const isCij = isCijCoder(coderModel);
+    const currentFont =
+      tf.fontFace || (isCij ? "5 high International" : "Arial");
+    const currentPtOrDots = isCij ? tf.fontSizeDots || 5 : tf.fontSizePt || 11;
+    const widthPct = tf.widthPercentage || 100;
+
+    const nextIsAdvanced =
+      isAdvanced !== undefined ? isAdvanced : !!tf.timeConfig?.isAdvanced;
+    const nextTokens =
+      selectedTokens !== undefined
+        ? selectedTokens
+        : tf.timeConfig?.selectedTokens;
+    const nextCustom =
+      customFormat !== undefined ? customFormat : tf.timeConfig?.customFormat;
+
+    let newContent: string;
+    if (nextIsAdvanced && nextTokens && nextTokens.length > 0) {
+      newContent = formatTokens(nextTokens, new Date());
+    } else if (nextIsAdvanced && nextCustom) {
+      newContent = formatTime(new Date(), nextCustom, newSep, nextCustom);
+    } else {
+      newContent = formatTime(new Date(), newFormat, newSep);
+    }
+
+    const bounds = calculateFieldTextBounds(
+      newContent,
+      currentFont,
+      currentPtOrDots,
+      isCij,
+      !!tf.bold,
+      widthPct,
+    );
+
+    setDraftField({
+      ...tf,
+      content: newContent,
+      widthMm: bounds.widthMm,
+      heightMm: bounds.heightMm,
+      timeConfig: {
+        format: newFormat,
+        separator: newSep,
+        customFormat: nextCustom,
+        isAdvanced: nextIsAdvanced,
+        selectedTokens: nextTokens,
+        timeToUse: "Coder Time",
+        timeType: "Current Time",
+        language: "English",
+      },
+      variableConfig: {
+        source: "CLOCK",
+        formatString: nextIsAdvanced ? nextCustom || newFormat : newFormat,
+      },
+    });
+  };
+
+  // Helper cập nhật Date Field và tính toán lại Bounds ôm sát
+  const updateDateField = (
+    newFormat: string,
+    newSep: DateSeparatorType,
+    dateType?: DateFieldType,
+    calculationToUse?: string,
+    userEnteredUpdates?: Partial<NonNullable<TextField['dateConfig']>['userEntered']>,
+    customFormat?: string,
+    isAdvanced?: boolean,
+    selectedTokens?: string[],
+    newLanguage?: string,
+  ) => {
+    if (!draftField) return;
+    const tf = draftField as TextField;
+    const isCij = isCijCoder(coderModel);
+    const currentFont =
+      tf.fontFace || (isCij ? "5 high International" : "Arial");
+    const currentPtOrDots = isCij ? tf.fontSizeDots || 5 : tf.fontSizePt || 11;
+    const widthPct = tf.widthPercentage || 100;
+
+    const nextDateType =
+      dateType !== undefined ? dateType : tf.dateConfig?.dateType || "Current Date";
+    const rawCalc =
+      calculationToUse !== undefined
+        ? calculationToUse
+        : tf.dateConfig?.calculationToUse || DEFAULT_CALCULATION_TEMPLATES[0].label;
+    const nextCalc = rawCalc.replace(/^\+\s*/, "");
+
+    const nextIsAdvanced =
+      isAdvanced !== undefined
+        ? isAdvanced
+        : newFormat === "User Defined";
+    const rawTokens =
+      selectedTokens !== undefined
+        ? selectedTokens
+        : nextIsAdvanced
+          ? tf.dateConfig?.selectedTokens
+          : parseDateFormatToTokens(newFormat, newSep);
+    const nextTokens = rawTokens
+      ? normalizeDateTokens(rawTokens, newSep)
+      : undefined;
+    const nextCustom =
+      customFormat !== undefined
+        ? customFormat
+        : nextIsAdvanced
+          ? tf.dateConfig?.customFormat
+          : undefined;
+
+    const offsetDays =
+      nextDateType === "Calculated Date"
+        ? getOffsetDaysForDateConfig(
+            { dateType: nextDateType, calculationToUse: nextCalc } as any,
+            calculationTemplates,
+          )
+        : 0;
+
+    let newContent: string;
+    if (nextIsAdvanced && nextTokens && nextTokens.length > 0) {
+      newContent = formatDateTokens(
+        nextTokens,
+        new Date(Date.now() + offsetDays * 86400000),
+      );
+    } else if (nextIsAdvanced && nextCustom) {
+      newContent = formatDate(
+        new Date(),
+        nextCustom,
+        newSep,
+        nextCustom,
+        offsetDays,
+      );
+    } else {
+      newContent = formatDate(
+        new Date(),
+        newFormat,
+        newSep,
+        undefined,
+        offsetDays,
+      );
+    }
+
+    const bounds = calculateFieldTextBounds(
+      newContent,
+      currentFont,
+      currentPtOrDots,
+      isCij,
+      !!tf.bold,
+      widthPct,
+    );
+
+    const currentUserEntered = tf.dateConfig?.userEntered || {
+      offsetUnits: "Disabled",
+      minOffset: 0,
+      maxOffset: 0,
+      promptMessage: "",
+      promptValue: "Default Value",
+    };
+
+    setDraftField({
+      ...tf,
+      content: newContent,
+      widthMm: bounds.widthMm,
+      heightMm: bounds.heightMm,
+      dateConfig: {
+        format: newFormat,
+        separator: newSep,
+        dateToUse: "Coder Date",
+        dateType: nextDateType,
+        language: newLanguage !== undefined ? newLanguage : tf.dateConfig?.language || "English",
+        calculationToUse: nextCalc,
+        customFormat: nextCustom,
+        isAdvanced: nextIsAdvanced,
+        selectedTokens: nextTokens,
+        userEntered: {
+          ...currentUserEntered,
+          ...userEnteredUpdates,
+        },
+      },
+      variableConfig: {
+        source: nextDateType === "Calculated Date" ? "EXPIRY" : "CLOCK",
+        formatString: nextIsAdvanced ? nextCustom || newFormat : newFormat,
+        offsetDays,
+      },
+    });
+  };
 
   // Kiểm tra tính hợp lệ và trùng lặp của Field Name
   const validateFieldName = (): boolean => {
     if (!draftField) return false;
-    const trimmed = draftField.name ? draftField.name.trim() : '';
+    const trimmed = draftField.name ? draftField.name.trim() : "";
     if (!trimmed) {
-      toast.error('Tên trường (Field Name) không được để trống!');
+      toast.error("Tên trường (Field Name) không được để trống!");
       return false;
     }
     if (isFieldNameDuplicate(trimmed, draftField.id, existingFields)) {
-      toast.error(`Tên trường "${trimmed}" đã tồn tại trong bản tin. Vui lòng nhập tên khác!`);
+      toast.error(
+        `Tên trường "${trimmed}" đã tồn tại trong bản tin. Vui lòng nhập tên khác!`,
+      );
       return false;
     }
     return true;
@@ -168,7 +423,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
         style={
           position
             ? { left: `${position.x}px`, top: `${position.y}px` }
-            : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
+            : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
         }
         className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
       >
@@ -178,7 +433,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between cursor-move select-none active:cursor-grabbing"
         >
           <span className="font-semibold text-slate-800 text-[13px] pointer-events-none">
-            {isText ? 'Text Properties' : isBarcode ? 'Barcode Properties' : 'Graphic Properties'}
+            {isTime
+              ? "Time Properties"
+              : isDate
+                ? "Date Properties"
+                : isText
+                  ? "Text Properties"
+                  : isBarcode
+                    ? "Barcode Properties"
+                    : "Graphic Properties"}
           </span>
           <button
             onClick={onClose}
@@ -191,24 +454,24 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
         {/* Tab Header */}
         <div className="flex border-b border-slate-300 bg-slate-200 px-2 pt-1 gap-1 text-[13px]">
-          {isText && (
+          {isTextOrTime && (
             <>
               <button
-                onClick={() => setActiveTab('text')}
+                onClick={() => setActiveTab("text")}
                 className={`px-3 py-1 text-[12px] font-medium border-t border-l border-r rounded-t ${
-                  activeTab === 'text'
-                    ? 'bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]'
-                    : 'bg-slate-200 border-transparent text-slate-600 hover:text-slate-900'
+                  activeTab === "text"
+                    ? "bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]"
+                    : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 Text
               </button>
               <button
-                onClick={() => setActiveTab('font')}
+                onClick={() => setActiveTab("font")}
                 className={`px-3 py-1 text-[12px] font-medium border-t border-l border-r rounded-t ${
-                  activeTab === 'font'
-                    ? 'bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]'
-                    : 'bg-slate-200 border-transparent text-slate-600 hover:text-slate-900'
+                  activeTab === "font"
+                    ? "bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]"
+                    : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 Font
@@ -218,11 +481,11 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
           {isBarcode && (
             <button
-              onClick={() => setActiveTab('barcode')}
+              onClick={() => setActiveTab("barcode")}
               className={`px-3 py-1 text-[12px] font-medium border-t border-l border-r rounded-t ${
-                activeTab === 'barcode'
-                  ? 'bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]'
-                  : 'bg-slate-200 border-transparent text-slate-600 hover:text-slate-900'
+                activeTab === "barcode"
+                  ? "bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]"
+                  : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
               Barcode
@@ -230,11 +493,11 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           )}
 
           <button
-            onClick={() => setActiveTab('general')}
+            onClick={() => setActiveTab("general")}
             className={`px-3 py-1 text-[12px] font-medium border-t border-l border-r rounded-t ${
-              activeTab === 'general'
-                ? 'bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]'
-                : 'bg-slate-200 border-transparent text-slate-600 hover:text-slate-900'
+              activeTab === "general"
+                ? "bg-[#f8f9fa] border-slate-400 text-slate-900 border-b-transparent translate-y-[1px]"
+                : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             General
@@ -243,297 +506,1028 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
         {/* Tab Content */}
         <div className="p-4 bg-[#f8f9fa] min-h-[380px] max-h-[75vh] overflow-y-auto text-[13px] space-y-3">
-          {/* TEXT TAB (Screenshot 7_1) */}
-          {activeTab === 'text' && isText && (() => {
-            const tf = draftField as TextField;
-            const currentCategory: TextCategoryType =
-              tf.textCategory || (tf.type === 'TEXT_FIXED' ? 'Fixed Text' : 'User Entered Text');
-            const isUserEntered = currentCategory === 'User Entered Text';
-            const isMerge = currentCategory === 'Merge Field';
+          {/* TIME PROPERTIES TAB (Screenshots 1, 2, 3) */}
+          {activeTab === "text" &&
+            isTime &&
+            (() => {
+              const tf = draftField as TextField;
+              const isAdvanced =
+                !!tf.timeConfig?.isAdvanced ||
+                tf.timeConfig?.format === "User Defined";
+              const currentFormat = isAdvanced
+                ? "User Defined"
+                : tf.timeConfig?.format || "HH:mm";
+              const currentSeparator = tf.timeConfig?.separator || "Colon(:)";
+              const currentCustom = tf.timeConfig?.customFormat;
+              const selectedTokens = tf.timeConfig?.selectedTokens;
 
-            const userConf = tf.userEnteredConfig || {
-              charactersAllowed: 'Any Characters',
-              promptMessage: '',
-              promptValue: 'Default Value',
-              promptAtCoder: true
-            };
+              const previewText =
+                isAdvanced && selectedTokens && selectedTokens.length > 0
+                  ? formatTokens(selectedTokens, new Date())
+                  : formatTime(
+                      new Date(),
+                      currentFormat === "User Defined"
+                        ? currentCustom || "HH:mm"
+                        : currentFormat,
+                      currentSeparator,
+                      currentCustom,
+                    );
 
-            return (
-              <div className="space-y-3">
-                {/* Preview */}
-                <div>
-                  <span className="text-slate-600 text-xs block mb-1">Preview</span>
-                  <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[14px] text-slate-800 rounded min-h-[36px] flex items-center overflow-x-auto whitespace-nowrap">
-                    {tf.content}
-                  </div>
-                </div>
-
-                {/* Type & Maximum Number of Characters */}
-                <div className="grid grid-cols-2 gap-4">
+              return (
+                <div className="space-y-4">
+                  {/* Preview Box */}
                   <div>
-                    <span className="text-slate-600 text-xs block mb-1">Type</span>
-                    <select
-                      value={currentCategory}
-                      onChange={(e) => {
-                        const nextCat = e.target.value as TextCategoryType;
-                        const nextType = nextCat === 'Fixed Text' ? 'TEXT_FIXED' : 'TEXT_VARIABLE';
-                        let nextContent = tf.content;
-                        let mergeConf = tf.mergeConfig;
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Preview
+                    </span>
+                    <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[15px] font-bold text-slate-800 rounded min-h-[40px] flex items-center overflow-x-auto whitespace-nowrap shadow-inner">
+                      {previewText}
+                    </div>
+                  </div>
 
-                        if (nextCat === 'Merge Field') {
-                          mergeConf = tf.mergeConfig || { sourceFieldIds: [] };
-                          nextContent = evaluateMergeField(
-                            { ...tf, textCategory: nextCat, mergeConfig: mergeConf },
-                            existingFields
-                          );
-                        } else if (nextCat === 'User Entered Text') {
-                          if (!tf.userEnteredConfig) {
-                            tf.userEnteredConfig = {
-                              charactersAllowed: 'Any Characters',
-                              promptMessage: '',
-                              promptValue: 'Default Value',
-                              promptAtCoder: true
-                            };
+                  {/* Format, Separator, Advanced Button */}
+                  <div className="flex items-end gap-3">
+                    <div className="flex-1">
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Format
+                      </span>
+                      <select
+                        value={isAdvanced ? "User Defined" : (currentFormat || "HH:mm")}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "User Defined") {
+                            if (selectedTokens && selectedTokens.length > 0) {
+                              updateTimeField(
+                                "User Defined",
+                                currentSeparator,
+                                currentCustom,
+                                undefined,
+                                true,
+                                selectedTokens,
+                              );
+                            } else {
+                              setIsAdvancedTimeOpen(true);
+                            }
+                          } else {
+                            updateTimeField(
+                              val,
+                              currentSeparator,
+                              undefined,
+                              undefined,
+                              false,
+                              undefined,
+                            );
                           }
+                        }}
+                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono bg-white text-slate-800"
+                      >
+                        {TIME_FORMAT_OPTIONS.map((opt) => (
+                          <option
+                            key={opt.id}
+                            value={opt.id}
+                            disabled={!opt.supported}
+                          >
+                            {opt.supported ? "✔ " : "❌ "}
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="w-36">
+                      <span
+                        className={`text-xs block mb-1 ${isAdvanced ? "text-slate-400" : "text-slate-600"}`}
+                      >
+                        Separator
+                      </span>
+                      <select
+                        disabled={isAdvanced}
+                        value={currentSeparator}
+                        onChange={(e) =>
+                          updateTimeField(
+                            isAdvanced ? "User Defined" : currentFormat,
+                            e.target.value as TimeSeparatorType,
+                            currentCustom,
+                            undefined,
+                            isAdvanced,
+                            selectedTokens,
+                          )
                         }
+                        className={`w-full border border-slate-300 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-sans ${
+                          isAdvanced
+                            ? "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                            : "bg-white text-slate-800"
+                        }`}
+                      >
+                        {TIME_SEPARATOR_OPTIONS.map((sep) => (
+                          <option key={sep} value={sep}>
+                            {sep}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                        const isCij = isCijCoder(coderModel);
-                        const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
-                        const currentPtOrDots = isCij
-                          ? tf.fontSizeDots || 5
-                          : tf.fontSizePt || 11;
-                        const bounds = calculateFieldTextBounds(
-                          nextContent,
-                          currentFont,
-                          currentPtOrDots,
-                          isCij,
-                          !!tf.bold
-                        );
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setIsAdvancedTimeOpen(true)}
+                        className="px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-200 text-slate-800 rounded text-xs font-medium shadow-sm transition-colors"
+                      >
+                        Advanced
+                      </button>
+                    </div>
+                  </div>
 
-                        setDraftField({
-                          ...tf,
-                          type: nextType,
-                          textCategory: nextCat,
-                          content: nextContent,
-                          defaultText: tf.defaultText || tf.content,
-                          mergeConfig: mergeConf,
-                          widthMm: bounds.widthMm,
-                          heightMm: bounds.heightMm,
-                          ...(isCij ? { fontSizeDots: bounds.dots } : {})
-                        });
-                      }}
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
+                  {/* Time Type & Language */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Time Type
+                      </span>
+                      <select
+                        disabled
+                        value="Current Time"
+                        className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs text-slate-700 cursor-not-allowed select-none"
+                      >
+                        <option value="Current Time">Current Time</option>
+                      </select>
+                    </div>
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Language
+                      </span>
+                      <select
+                        disabled
+                        value="English"
+                        className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs text-slate-700 cursor-not-allowed select-none"
+                      >
+                        <option value="English">English</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Calculation to Use */}
+                  <div>
+                    <span className="text-slate-400 text-xs block mb-1">
+                      Calculation to Use
+                    </span>
+                    <select
+                      disabled
+                      className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs text-slate-400 cursor-not-allowed select-none"
                     >
-                      <option value="Fixed Text">Fixed Text</option>
-                      <option value="User Entered Text">User Entered Text</option>
-                      <option value="Merge Field">Merge Field</option>
+                      <option value=""></option>
                     </select>
                   </div>
+                </div>
+              );
+            })()}
 
+          {/* DATE PROPERTIES TAB (Screenshots 1 & 2) */}
+          {activeTab === "text" &&
+            isDate &&
+            (() => {
+              const tf = draftField as TextField;
+              const isAdvanced =
+                !!tf.dateConfig?.isAdvanced ||
+                tf.dateConfig?.format === "User Defined";
+              const currentFormat = isAdvanced
+                ? "User Defined"
+                : tf.dateConfig?.format || "dd MM yyyy";
+              const currentSeparator = tf.dateConfig?.separator || "Space( )";
+              const currentDateType = tf.dateConfig?.dateType || "Current Date";
+              const currentLanguage = tf.dateConfig?.language || "English";
+              const rawCalc =
+                tf.dateConfig?.calculationToUse ||
+                DEFAULT_CALCULATION_TEMPLATES[0].label;
+              const currentCalc = rawCalc.replace(/^\+\s*/, "");
+              const currentCustom = tf.dateConfig?.customFormat;
+              const selectedTokens = tf.dateConfig?.selectedTokens;
+
+              const isUserEntered = currentDateType === "User Entered Date";
+              const isCalculated = currentDateType === "Calculated Date";
+
+              const offsetDays = isCalculated
+                ? getOffsetDaysForDateConfig(tf.dateConfig, calculationTemplates)
+                : 0;
+
+              const previewText =
+                isAdvanced && selectedTokens && selectedTokens.length > 0
+                  ? formatDateTokens(
+                      selectedTokens,
+                      new Date(Date.now() + offsetDays * 86400000),
+                    )
+                  : formatDate(
+                      new Date(),
+                      currentFormat === "User Defined"
+                        ? currentCustom || "dd MM yyyy"
+                        : currentFormat,
+                      currentSeparator,
+                      currentCustom,
+                      offsetDays,
+                    );
+
+              const userConf = tf.dateConfig?.userEntered || {
+                offsetUnits: "Disabled",
+                minOffset: 0,
+                maxOffset: 0,
+                promptMessage: "",
+                promptValue: "Default Value",
+              };
+
+              return (
+                <div className="space-y-3.5">
+                  {/* Preview Box */}
                   <div>
-                    <span className="text-slate-600 text-xs block mb-1">Maximum Number of Characters</span>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="number"
-                        min="1"
-                        max="256"
-                        value={userConf.maxChars || tf.content?.length || 12}
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Preview
+                    </span>
+                    <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[15px] font-bold text-slate-800 rounded min-h-[40px] flex items-center overflow-x-auto whitespace-nowrap shadow-inner">
+                      {previewText}
+                    </div>
+                  </div>
+
+                  {/* Format, Separator, Advanced Button */}
+                  <div className="flex items-end gap-3">
+                    <div className="flex-1">
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Date Format
+                      </span>
+                      <select
+                        value={
+                          isAdvanced ? "User Defined" : (currentFormat || "dd MM yyyy")
+                        }
                         onChange={(e) => {
-                          const val = parseInt(e.target.value, 10) || 12;
+                          const val = e.target.value;
+                          if (val === "User Defined") {
+                            if (selectedTokens && selectedTokens.length > 0) {
+                              updateDateField(
+                                "User Defined",
+                                currentSeparator,
+                                currentDateType,
+                                currentCalc,
+                                undefined,
+                                currentCustom,
+                                true,
+                                selectedTokens,
+                              );
+                            } else {
+                              setIsAdvancedDateOpen(true);
+                            }
+                          } else {
+                            updateDateField(
+                              val,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              undefined,
+                              undefined,
+                              false,
+                              undefined,
+                            );
+                          }
+                        }}
+                        className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono bg-white text-slate-800"
+                      >
+                        {DATE_FORMAT_OPTIONS.map((opt) => (
+                          <option
+                            key={opt.id}
+                            value={opt.id}
+                            disabled={!opt.supported}
+                          >
+                            {opt.supported ? "✔ " : "❌ "}
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="w-36">
+                      <span
+                        className={`text-xs block mb-1 ${isAdvanced ? "text-slate-400" : "text-slate-600"}`}
+                      >
+                        Separator
+                      </span>
+                      <select
+                        disabled={isAdvanced}
+                        value={currentSeparator}
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            e.target.value as DateSeparatorType,
+                            currentDateType,
+                            currentCalc,
+                            undefined,
+                            undefined,
+                            false,
+                            undefined,
+                          )
+                        }
+                        className={`w-full border border-slate-300 rounded px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono ${
+                          isAdvanced
+                            ? "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                            : "bg-white text-slate-800"
+                        }`}
+                      >
+                        {DATE_SEPARATOR_OPTIONS.map((sep) => (
+                          <option key={sep} value={sep}>
+                            {sep}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsAdvancedDateOpen(true)}
+                      className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded text-slate-700 font-medium transition-colors shadow-sm whitespace-nowrap h-[31px]"
+                    >
+                      <u>A</u>dvanced
+                    </button>
+                  </div>
+
+                  {/* Date Type & Language */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Date Type
+                      </span>
+                      <select
+                        value={currentDateType}
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            currentSeparator,
+                            e.target.value as DateFieldType,
+                            currentCalc,
+                          )
+                        }
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        <option value="Current Date">Current Date</option>
+                        <option value="User Entered Date">User Entered Date</option>
+                        <option value="Calculated Date">Calculated Date</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Language
+                      </span>
+                      <select
+                        value={currentLanguage}
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            currentSeparator,
+                            currentDateType,
+                            currentCalc,
+                            undefined,
+                            currentCustom,
+                            isAdvanced,
+                            selectedTokens,
+                            e.target.value,
+                          )
+                        }
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        <option value="English">English</option>
+                        <option value="Vietnamese">Vietnamese</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Calculation to Use & Calc Manager */}
+                  <div>
+                    <span
+                      className={`text-xs block mb-1 font-medium ${isCalculated ? "text-slate-700" : "text-slate-400"}`}
+                    >
+                      Calculation to Use
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <select
+                        disabled={!isCalculated}
+                        value={currentCalc}
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            currentSeparator,
+                            currentDateType,
+                            e.target.value,
+                          )
+                        }
+                        className={`flex-1 border border-slate-300 rounded px-2 py-1.5 text-xs focus:outline-none ${
+                          isCalculated
+                            ? "bg-white text-slate-800 focus:ring-1 focus:ring-blue-500"
+                            : "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                        }`}
+                      >
+                        {calculationTemplates.map((tmpl) => {
+                          const val = tmpl.name || tmpl.label;
+                          return (
+                            <option key={tmpl.id} value={val}>
+                              {val}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!isCalculated}
+                        onClick={() => setIsCalcManagerOpen(true)}
+                        className={`px-3 py-1.5 text-xs rounded border border-slate-300 font-medium transition-colors whitespace-nowrap ${
+                          isCalculated
+                            ? "bg-slate-100 hover:bg-slate-200 text-slate-700 shadow-sm"
+                            : "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed select-none"
+                        }`}
+                      >
+                        Calc <u>M</u>anager
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* User Entered Date Section */}
+                  <div
+                    className={`border rounded p-3 space-y-3 transition-opacity ${
+                      isUserEntered
+                        ? "border-slate-300 bg-white"
+                        : "border-slate-200 bg-slate-50/70 opacity-60"
+                    }`}
+                  >
+                    <span
+                      className={`text-xs font-semibold block ${isUserEntered ? "text-slate-700" : "text-slate-400"}`}
+                    >
+                      User Entered Date
+                    </span>
+
+                    {/* Minimum Offset Units */}
+                    <div>
+                      <span
+                        className={`text-xs block mb-1 ${isUserEntered ? "text-slate-600" : "text-slate-400"}`}
+                      >
+                        Minimum Offset Units
+                      </span>
+                      <select
+                        disabled={!isUserEntered}
+                        value={userConf.offsetUnits || "Disabled"}
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            currentSeparator,
+                            currentDateType,
+                            currentCalc,
+                            { offsetUnits: e.target.value as DateOffsetUnit },
+                          )
+                        }
+                        className={`w-full border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none ${
+                          isUserEntered
+                            ? "bg-white text-slate-800 focus:ring-1 focus:ring-blue-500"
+                            : "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                        }`}
+                      >
+                        <option value="Disabled">Disabled</option>
+                        <option value="Days">Days</option>
+                        <option value="Weeks">Weeks</option>
+                        <option value="Months">Months</option>
+                        <option value="Years">Years</option>
+                      </select>
+                    </div>
+
+                    {/* Minimum & Maximum Offset */}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <span
+                          className={`text-xs block mb-1 ${isUserEntered ? "text-slate-600" : "text-slate-400"}`}
+                        >
+                          Minimum Offset
+                        </span>
+                        <input
+                          type="number"
+                          disabled={!isUserEntered}
+                          value={userConf.minOffset ?? 0}
+                          onChange={(e) =>
+                            updateDateField(
+                              currentFormat,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              { minOffset: parseInt(e.target.value, 10) || 0 },
+                            )
+                          }
+                          className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono ${
+                            isUserEntered
+                              ? "bg-white text-slate-800 focus:ring-1 focus:ring-blue-500"
+                              : "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <span
+                          className={`text-xs block mb-1 ${isUserEntered ? "text-slate-600" : "text-slate-400"}`}
+                        >
+                          Maximum Offset
+                        </span>
+                        <input
+                          type="number"
+                          disabled={!isUserEntered}
+                          value={userConf.maxOffset ?? 0}
+                          onChange={(e) =>
+                            updateDateField(
+                              currentFormat,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              { maxOffset: parseInt(e.target.value, 10) || 0 },
+                            )
+                          }
+                          className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono ${
+                            isUserEntered
+                              ? "bg-white text-slate-800 focus:ring-1 focus:ring-blue-500"
+                              : "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Prompt Message */}
+                    <div>
+                      <span
+                        className={`text-xs block mb-1 ${isUserEntered ? "text-slate-600" : "text-slate-400"}`}
+                      >
+                        Prompt Message
+                      </span>
+                      <input
+                        type="text"
+                        disabled={!isUserEntered}
+                        value={userConf.promptMessage || ""}
+                        placeholder="Nhập thông báo nhắc nhở khi nhập ngày trên máy in..."
+                        onChange={(e) =>
+                          updateDateField(
+                            currentFormat,
+                            currentSeparator,
+                            currentDateType,
+                            currentCalc,
+                            { promptMessage: e.target.value },
+                          )
+                        }
+                        className={`w-full border border-slate-300 rounded px-2 py-1 text-xs ${
+                          isUserEntered
+                            ? "bg-white text-slate-800 focus:ring-1 focus:ring-blue-500"
+                            : "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                        }`}
+                      />
+                    </div>
+
+                    {/* Radio Prompt Value */}
+                    <div className="flex items-center gap-6 pt-1">
+                      <label
+                        className={`flex items-center gap-1.5 text-xs ${
+                          isUserEntered
+                            ? "cursor-pointer text-slate-700"
+                            : "cursor-not-allowed text-slate-400 select-none"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          disabled={!isUserEntered}
+                          name="datePromptValue"
+                          value="Default Value"
+                          checked={
+                            (userConf.promptValue || "Default Value") ===
+                            "Default Value"
+                          }
+                          onChange={() =>
+                            updateDateField(
+                              currentFormat,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              { promptValue: "Default Value" },
+                            )
+                          }
+                          className="w-3.5 h-3.5 text-blue-600"
+                        />
+                        <span>
+                          <u>D</u>efault Value
+                        </span>
+                      </label>
+
+                      <label
+                        className={`flex items-center gap-1.5 text-xs ${
+                          isUserEntered
+                            ? "cursor-pointer text-slate-700"
+                            : "cursor-not-allowed text-slate-400 select-none"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          disabled={!isUserEntered}
+                          name="datePromptValue"
+                          value="Last Value"
+                          checked={userConf.promptValue === "Last Value"}
+                          onChange={() =>
+                            updateDateField(
+                              currentFormat,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              { promptValue: "Last Value" },
+                            )
+                          }
+                          className="w-3.5 h-3.5 text-blue-600"
+                        />
+                        <span>
+                          <u>L</u>ast Value
+                        </span>
+                      </label>
+
+                      <label
+                        className={`flex items-center gap-1.5 text-xs ${
+                          isUserEntered
+                            ? "cursor-pointer text-slate-700"
+                            : "cursor-not-allowed text-slate-400 select-none"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          disabled={!isUserEntered}
+                          name="datePromptValue"
+                          value="Blank"
+                          checked={userConf.promptValue === "Blank"}
+                          onChange={() =>
+                            updateDateField(
+                              currentFormat,
+                              currentSeparator,
+                              currentDateType,
+                              currentCalc,
+                              { promptValue: "Blank" },
+                            )
+                          }
+                          className="w-3.5 h-3.5 text-blue-600"
+                        />
+                        <span>
+                          <u>B</u>lank
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+          {/* TEXT TAB (Screenshot 7_1) */}
+          {activeTab === "text" &&
+            isText &&
+            (() => {
+              const tf = draftField as TextField;
+              const currentCategory: TextCategoryType =
+                tf.textCategory ||
+                (tf.type === "TEXT_FIXED" ? "Fixed Text" : "User Entered Text");
+              const isUserEntered = currentCategory === "User Entered Text";
+              const isMerge = currentCategory === "Merge Field";
+
+              const userConf = tf.userEnteredConfig || {
+                charactersAllowed: "Any Characters",
+                promptMessage: "",
+                promptValue: "Default Value",
+                promptAtCoder: true,
+              };
+
+              return (
+                <div className="space-y-3">
+                  {/* Preview */}
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Preview
+                    </span>
+                    <div className="w-full bg-slate-100 border border-slate-300 p-2 font-mono text-[14px] text-slate-800 rounded min-h-[36px] flex items-center overflow-x-auto whitespace-nowrap">
+                      {tf.content}
+                    </div>
+                  </div>
+
+                  {/* Type & Maximum Number of Characters */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Type
+                      </span>
+                      <select
+                        value={currentCategory}
+                        onChange={(e) => {
+                          const nextCat = e.target.value as TextCategoryType;
+                          const nextType =
+                            nextCat === "Fixed Text"
+                              ? "TEXT_FIXED"
+                              : "TEXT_VARIABLE";
+                          let nextContent = tf.content;
+                          let mergeConf = tf.mergeConfig;
+
+                          if (nextCat === "Merge Field") {
+                            mergeConf = tf.mergeConfig || {
+                              sourceFieldIds: [],
+                            };
+                            nextContent = evaluateMergeField(
+                              {
+                                ...tf,
+                                textCategory: nextCat,
+                                mergeConfig: mergeConf,
+                              },
+                              existingFields,
+                            );
+                          } else if (nextCat === "User Entered Text") {
+                            if (!tf.userEnteredConfig) {
+                              tf.userEnteredConfig = {
+                                charactersAllowed: "Any Characters",
+                                promptMessage: "",
+                                promptValue: "Default Value",
+                                promptAtCoder: true,
+                              };
+                            }
+                          }
+
+                          const isCij = isCijCoder(coderModel);
+                          const currentFont =
+                            tf.fontFace ||
+                            (isCij ? "5 high International" : "Arial");
+                          const currentPtOrDots = isCij
+                            ? tf.fontSizeDots || 5
+                            : tf.fontSizePt || 11;
+                          const bounds = calculateFieldTextBounds(
+                            nextContent,
+                            currentFont,
+                            currentPtOrDots,
+                            isCij,
+                            !!tf.bold,
+                          );
+
                           setDraftField({
                             ...tf,
-                            userEnteredConfig: {
-                              ...userConf,
-                              maxChars: val
-                            }
+                            type: nextType,
+                            textCategory: nextCat,
+                            content: nextContent,
+                            defaultText: tf.defaultText || tf.content,
+                            mergeConfig: mergeConf,
+                            widthMm: bounds.widthMm,
+                            heightMm: bounds.heightMm,
+                            ...(isCij ? { fontSizeDots: bounds.dots } : {}),
                           });
                         }}
-                        className="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800 focus:outline-none"
-                      />
-                      <label className="flex items-center gap-1.5 text-[13px] font-normal text-slate-700 cursor-pointer select-none">
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
+                      >
+                        <option value="Fixed Text">Fixed Text</option>
+                        <option value="User Entered Text">
+                          User Entered Text
+                        </option>
+                        <option value="Merge Field">Merge Field</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <span className="text-slate-600 text-xs block mb-1">
+                        Maximum Number of Characters
+                      </span>
+                      <div className="flex items-center gap-2.5">
                         <input
-                          type="checkbox"
-                          checked={!!userConf.fixedLength}
+                          type="number"
+                          min="1"
+                          max="256"
+                          value={userConf.maxChars || tf.content?.length || 12}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10) || 12;
+                            setDraftField({
+                              ...tf,
+                              userEnteredConfig: {
+                                ...userConf,
+                                maxChars: val,
+                              },
+                            });
+                          }}
+                          className="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800 focus:outline-none"
+                        />
+                        <label className="flex items-center gap-1.5 text-[13px] font-normal text-slate-700 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={!!userConf.fixedLength}
+                            onChange={(e) => {
+                              setDraftField({
+                                ...tf,
+                                userEnteredConfig: {
+                                  ...userConf,
+                                  fixedLength: e.target.checked,
+                                },
+                              });
+                            }}
+                            className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer"
+                          />
+                          <span>Fixed Length</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Default Text */}
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Default Text
+                    </span>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        disabled={isMerge}
+                        value={tf.content}
+                        onChange={(e) => {
+                          const newContent = e.target.value;
+                          const isCij = isCijCoder(coderModel);
+                          const currentFont =
+                            tf.fontFace ||
+                            (isCij ? "5 high International" : "Arial");
+                          const currentPtOrDots = isCij
+                            ? tf.fontSizeDots || 5
+                            : tf.fontSizePt || 11;
+                          const bounds = calculateFieldTextBounds(
+                            newContent,
+                            currentFont,
+                            currentPtOrDots,
+                            isCij,
+                            !!tf.bold,
+                            tf.widthPercentage || 100,
+                          );
+                          setDraftField({
+                            ...tf,
+                            content: newContent,
+                            defaultText: newContent,
+                            widthMm: bounds.widthMm,
+                            heightMm: bounds.heightMm,
+                            ...(isCij ? { fontSizeDots: bounds.dots } : {}),
+                          } as TextField);
+                        }}
+                        className={`flex-1 border border-slate-300 rounded px-2.5 py-1 text-xs font-mono text-slate-800 ${
+                          isMerge
+                            ? "bg-slate-100 cursor-not-allowed opacity-80"
+                            : "bg-white"
+                        }`}
+                      />
+                      {isMerge && (
+                        <button
+                          type="button"
+                          onClick={() => setIsMergerOpen(true)}
+                          className="px-4 py-1 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded text-xs text-slate-800 font-medium shadow-sm transition-colors whitespace-nowrap"
+                        >
+                          Merge...
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* User Entered Data Section */}
+                  <div
+                    className={
+                      !isUserEntered
+                        ? "opacity-40 pointer-events-none select-none"
+                        : ""
+                    }
+                  >
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className="font-medium text-slate-700 text-xs">
+                        User Entered Data
+                      </span>
+                      <div className="flex-1 h-px bg-slate-300" />
+                    </div>
+                    <div className="pl-2 space-y-2.5">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-slate-600 w-32">
+                          Characters Allowed:
+                        </span>
+                        <select
+                          disabled={!isUserEntered}
+                          value={userConf.charactersAllowed || "Any Characters"}
                           onChange={(e) => {
                             setDraftField({
                               ...tf,
                               userEnteredConfig: {
                                 ...userConf,
-                                fixedLength: e.target.checked
-                              }
+                                charactersAllowed: e.target.value as any,
+                              },
                             });
                           }}
-                          className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer"
+                          className="bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-800"
+                        >
+                          <option value="Any Characters">Any Characters</option>
+                          <option value="Numeric Only">Numeric Only</option>
+                          <option value="Alphanumeric Only">
+                            Alphanumeric Only
+                          </option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs text-slate-600">
+                          Prompt Message:
+                        </span>
+                        <input
+                          type="text"
+                          disabled={!isUserEntered}
+                          placeholder="Câu nhắc nhở trên máy in..."
+                          value={userConf.promptMessage || ""}
+                          onChange={(e) => {
+                            setDraftField({
+                              ...tf,
+                              userEnteredConfig: {
+                                ...userConf,
+                                promptMessage: e.target.value,
+                              },
+                            });
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
                         />
-                        <span>Fixed Length</span>
+                      </div>
+
+                      {/* Prompt Value Radios */}
+                      <div>
+                        <span className="text-xs text-slate-600 block mb-1">
+                          Prompt Value:
+                        </span>
+                        <div className="flex items-center gap-5 text-xs text-slate-700">
+                          {(
+                            [
+                              "Default Value",
+                              "Blank",
+                              "Last Value",
+                            ] as PromptValueType[]
+                          ).map((val) => (
+                            <label
+                              key={val}
+                              className="flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="promptValue"
+                                disabled={!isUserEntered}
+                                checked={
+                                  (userConf.promptValue || "Default Value") ===
+                                  val
+                                }
+                                onChange={() => {
+                                  setDraftField({
+                                    ...tf,
+                                    userEnteredConfig: {
+                                      ...userConf,
+                                      promptValue: val,
+                                    },
+                                  });
+                                }}
+                                className="text-blue-600 focus:ring-0"
+                              />
+                              <span>{val}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          disabled={!isUserEntered}
+                          checked={userConf.promptAtCoder !== false}
+                          onChange={(e) => {
+                            setDraftField({
+                              ...tf,
+                              userEnteredConfig: {
+                                ...userConf,
+                                promptAtCoder: e.target.checked,
+                              },
+                            });
+                          }}
+                          className="w-3.5 h-3.5 text-blue-600 rounded"
+                        />
+                        Prompt at Coder
                       </label>
                     </div>
                   </div>
                 </div>
-
-                {/* Default Text */}
-                <div>
-                  <span className="text-slate-600 text-xs block mb-1">Default Text</span>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      disabled={isMerge}
-                      value={tf.content}
-                      onChange={(e) => {
-                        const newContent = e.target.value;
-                        const isCij = isCijCoder(coderModel);
-                        const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
-                        const currentPtOrDots = isCij
-                          ? tf.fontSizeDots || 5
-                          : tf.fontSizePt || 11;
-                        const bounds = calculateFieldTextBounds(
-                          newContent,
-                          currentFont,
-                          currentPtOrDots,
-                          isCij,
-                          !!tf.bold,
-                          tf.widthPercentage || 100
-                        );
-                        setDraftField({
-                          ...tf,
-                          content: newContent,
-                          defaultText: newContent,
-                          widthMm: bounds.widthMm,
-                          heightMm: bounds.heightMm,
-                          ...(isCij ? { fontSizeDots: bounds.dots } : {})
-                        } as TextField);
-                      }}
-                      className={`flex-1 border border-slate-300 rounded px-2.5 py-1 text-xs font-mono text-slate-800 ${
-                        isMerge ? 'bg-slate-100 cursor-not-allowed opacity-80' : 'bg-white'
-                      }`}
-                    />
-                    {isMerge && (
-                      <button
-                        type="button"
-                        onClick={() => setIsMergerOpen(true)}
-                        className="px-4 py-1 bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded text-xs text-slate-800 font-medium shadow-sm transition-colors whitespace-nowrap"
-                      >
-                        Merge...
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* User Entered Data Section */}
-                <div className={!isUserEntered ? 'opacity-40 pointer-events-none select-none' : ''}>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="font-medium text-slate-700 text-xs">User Entered Data</span>
-                    <div className="flex-1 h-px bg-slate-300" />
-                  </div>
-                  <div className="pl-2 space-y-2.5">
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-slate-600 w-32">Characters Allowed:</span>
-                      <select
-                        disabled={!isUserEntered}
-                        value={userConf.charactersAllowed || 'Any Characters'}
-                        onChange={(e) => {
-                          setDraftField({
-                            ...tf,
-                            userEnteredConfig: {
-                              ...userConf,
-                              charactersAllowed: e.target.value as any
-                            }
-                          });
-                        }}
-                        className="bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-800"
-                      >
-                        <option value="Any Characters">Any Characters</option>
-                        <option value="Numeric Only">Numeric Only</option>
-                        <option value="Alphanumeric Only">Alphanumeric Only</option>
-                      </select>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <span className="text-xs text-slate-600">Prompt Message:</span>
-                      <input
-                        type="text"
-                        disabled={!isUserEntered}
-                        placeholder="Câu nhắc nhở trên máy in..."
-                        value={userConf.promptMessage || ''}
-                        onChange={(e) => {
-                          setDraftField({
-                            ...tf,
-                            userEnteredConfig: {
-                              ...userConf,
-                              promptMessage: e.target.value
-                            }
-                          });
-                        }}
-                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
-                      />
-                    </div>
-
-                    {/* Prompt Value Radios */}
-                    <div>
-                      <span className="text-xs text-slate-600 block mb-1">Prompt Value:</span>
-                      <div className="flex items-center gap-5 text-xs text-slate-700">
-                        {(['Default Value', 'Blank', 'Last Value'] as PromptValueType[]).map((val) => (
-                          <label key={val} className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="promptValue"
-                              disabled={!isUserEntered}
-                              checked={(userConf.promptValue || 'Default Value') === val}
-                              onChange={() => {
-                                setDraftField({
-                                  ...tf,
-                                  userEnteredConfig: {
-                                    ...userConf,
-                                    promptValue: val
-                                  }
-                                });
-                              }}
-                              className="text-blue-600 focus:ring-0"
-                            />
-                            <span>{val}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                      <input
-                        type="checkbox"
-                        disabled={!isUserEntered}
-                        checked={userConf.promptAtCoder !== false}
-                        onChange={(e) => {
-                          setDraftField({
-                            ...tf,
-                            userEnteredConfig: {
-                              ...userConf,
-                              promptAtCoder: e.target.checked
-                            }
-                          });
-                        }}
-                        className="w-3.5 h-3.5 text-blue-600 rounded"
-                      />
-                      Prompt at Coder
-                    </label>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+              );
+            })()}
 
           {/* FONT TAB (Screenshot 7_2 & Screenshot 4) */}
-          {activeTab === 'font' && isText && (
+          {activeTab === "font" && isTextOrTime && (
             <div className="space-y-4">
               <div>
-                <span className="text-slate-600 text-xs block mb-1">Preview</span>
+                <span className="text-slate-600 text-xs block mb-1">
+                  Preview
+                </span>
                 <div className="w-full bg-slate-100 border border-slate-300 p-2 min-h-[44px] flex items-center justify-center overflow-hidden">
                   <span
                     style={{
-                      fontFamily: (draftField as TextField).fontFace || 'Arial',
-                      fontWeight: (draftField as TextField).bold ? 'bold' : 'normal',
-                      transform: ((draftField as TextField).widthPercentage && (draftField as TextField).widthPercentage !== 100)
-                        ? `scaleX(${((draftField as TextField).widthPercentage || 100) / 100})`
-                        : undefined,
-                      display: 'inline-block'
+                      fontFamily: (draftField as TextField).fontFace || "Arial",
+                      fontWeight: (draftField as TextField).bold
+                        ? "bold"
+                        : "normal",
+                      transform:
+                        (draftField as TextField).widthPercentage &&
+                        (draftField as TextField).widthPercentage !== 100
+                          ? `scaleX(${((draftField as TextField).widthPercentage || 100) / 100})`
+                          : undefined,
+                      display: "inline-block",
                     }}
                     className="text-[20px] text-slate-800 font-sans tracking-wide"
                   >
@@ -544,98 +1538,119 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <span className="text-slate-600 text-xs block mb-1">Font Name</span>
+                  <span className="text-slate-600 text-xs block mb-1">
+                    Font Name
+                  </span>
                   <select
-                    value={(draftField as TextField).fontFace || (isCijCoder(coderModel) ? '5 high International' : 'Arial')}
-                    onChange={e => {
+                    value={
+                      (draftField as TextField).fontFace ||
+                      (isCijCoder(coderModel)
+                        ? "5 high International"
+                        : "Arial")
+                    }
+                    onChange={(e) => {
                       const val = e.target.value;
                       const isCij = isCijCoder(coderModel);
-                      const currentContent = (draftField as TextField).content || 'DefaultText';
+                      const currentContent =
+                        (draftField as TextField).content || "DefaultText";
                       const currentPtOrDots = isCij
-                        ? ((draftField as TextField).fontSizeDots || 5)
-                        : ((draftField as TextField).fontSizePt || 11);
-                      const widthPct = (draftField as TextField).widthPercentage || 100;
+                        ? (draftField as TextField).fontSizeDots || 5
+                        : (draftField as TextField).fontSizePt || 11;
+                      const widthPct =
+                        (draftField as TextField).widthPercentage || 100;
                       const bounds = calculateFieldTextBounds(
                         currentContent,
                         val,
                         currentPtOrDots,
                         isCij,
                         !!(draftField as TextField).bold,
-                        widthPct
+                        widthPct,
                       );
                       setDraftField({
                         ...draftField,
                         fontFace: val,
                         widthMm: bounds.widthMm,
                         heightMm: bounds.heightMm,
-                        ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                        ...(isCij ? { fontSizeDots: bounds.dots } : {}),
                       } as TextField);
                     }}
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
                   >
-                    {isCijCoder(coderModel) ? (
-                      CIJ_FONTS.map(f => (
-                        <option key={f.name} value={f.name}>
-                          {f.name}
-                        </option>
-                      ))
-                    ) : (
-                      (() => {
-                        const currentFace = (draftField as TextField).fontFace;
-                        const fontsToRender = currentFace && !systemFonts.includes(currentFace)
-                          ? [currentFace, ...systemFonts]
-                          : systemFonts;
-                        return fontsToRender.map(f => (
-                          <option key={f} value={f}>
-                            {f}
+                    {isCijCoder(coderModel)
+                      ? CIJ_FONTS.map((f) => (
+                          <option key={f.name} value={f.name}>
+                            {f.name}
                           </option>
-                        ));
-                      })()
-                    )}
+                        ))
+                      : (() => {
+                          const currentFace = (draftField as TextField)
+                            .fontFace;
+                          const fontsToRender =
+                            currentFace && !systemFonts.includes(currentFace)
+                              ? [currentFace, ...systemFonts]
+                              : systemFonts;
+                          return fontsToRender.map((f) => (
+                            <option key={f} value={f}>
+                              {f}
+                            </option>
+                          ));
+                        })()}
                   </select>
                 </div>
 
                 {isCijCoder(coderModel) ? (
                   <div>
-                    <span className="text-slate-600 text-xs block mb-1">Font Size</span>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Font Size
+                    </span>
                     <input
                       type="text"
                       disabled
                       value={
                         (draftField as TextField).fontSizeDots ||
-                        getCijFontByName((draftField as TextField).fontFace).dots
+                        getCijFontByName((draftField as TextField).fontFace)
+                          .dots
                       }
                       className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs font-mono font-bold text-slate-700 cursor-not-allowed"
                     />
                   </div>
                 ) : (
                   <div>
-                    <span className="text-slate-600 text-xs block mb-1">Font Size</span>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Font Size
+                    </span>
                     <input
                       type="number"
                       step="1"
                       min="1"
                       max="144"
-                      value={(draftField as TextField).fontSizePt || (draftField as TextField).pitch || 11}
-                      onChange={e => {
+                      value={
+                        (draftField as TextField).fontSizePt ||
+                        (draftField as TextField).pitch ||
+                        11
+                      }
+                      onChange={(e) => {
                         const pt = parseFloat(e.target.value) || 1;
-                        const currentContent = (draftField as TextField).content || 'DefaultText';
-                        const currentFont = (draftField as TextField).fontFace || 'Arial';
-                        const widthPct = (draftField as TextField).widthPercentage || 100;
+                        const currentContent =
+                          (draftField as TextField).content || "DefaultText";
+                        const currentFont =
+                          (draftField as TextField).fontFace || "Arial";
+                        const widthPct =
+                          (draftField as TextField).widthPercentage || 100;
                         const bounds = calculateFieldTextBounds(
                           currentContent,
                           currentFont,
                           pt,
                           false,
                           !!(draftField as TextField).bold,
-                          widthPct
+                          widthPct,
                         );
                         setDraftField({
                           ...draftField,
                           fontSizePt: pt,
                           pitch: pt,
                           widthMm: bounds.widthMm,
-                          heightMm: bounds.heightMm
+                          heightMm: bounds.heightMm,
                         } as TextField);
                       }}
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold text-slate-800 focus:outline-none"
@@ -646,46 +1661,55 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Magnification</span>
+                  <span className="font-medium text-slate-700 text-xs">
+                    Magnification
+                  </span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <div className="grid grid-cols-2 gap-4 pl-2">
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">Width Percentage</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      Width Percentage
+                    </span>
                     <input
                       type="number"
                       min="10"
                       max="1000"
                       step="5"
                       value={(draftField as TextField).widthPercentage ?? 100}
-                      onChange={e => {
+                      onChange={(e) => {
                         const val = parseInt(e.target.value, 10) || 100;
                         const isCij = isCijCoder(coderModel);
-                        const currentContent = (draftField as TextField).content || 'DefaultText';
-                        const currentFont = (draftField as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
+                        const currentContent =
+                          (draftField as TextField).content || "DefaultText";
+                        const currentFont =
+                          (draftField as TextField).fontFace ||
+                          (isCij ? "5 high International" : "Arial");
                         const currentPtOrDots = isCij
-                          ? ((draftField as TextField).fontSizeDots || 5)
-                          : ((draftField as TextField).fontSizePt || 11);
+                          ? (draftField as TextField).fontSizeDots || 5
+                          : (draftField as TextField).fontSizePt || 11;
                         const bounds = calculateFieldTextBounds(
                           currentContent,
                           currentFont,
                           currentPtOrDots,
                           isCij,
                           !!(draftField as TextField).bold,
-                          val
+                          val,
                         );
                         setDraftField({
                           ...draftField,
                           widthPercentage: val,
                           widthMm: bounds.widthMm,
-                          heightMm: bounds.heightMm
+                          heightMm: bounds.heightMm,
                         } as TextField);
                       }}
                       className="w-24 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-800 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">Height Percentage</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      Height Percentage
+                    </span>
                     <input
                       type="number"
                       disabled
@@ -698,40 +1722,56 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Features</span>
+                  <span className="font-medium text-slate-700 text-xs">
+                    Features
+                  </span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <div className="space-y-1.5 pl-2">
-                  <label className={`flex items-center gap-1.5 cursor-pointer text-xs ${isCijCoder(coderModel) ? 'text-slate-400' : 'text-slate-700'}`}>
+                  <label
+                    className={`flex items-center gap-1.5 cursor-pointer text-xs ${isCijCoder(coderModel) ? "text-slate-400" : "text-slate-700"}`}
+                  >
                     <input
                       type="checkbox"
                       disabled={isCijCoder(coderModel)}
-                      checked={!isCijCoder(coderModel) && (draftField as TextField).bold}
-                      onChange={e => {
+                      checked={
+                        !isCijCoder(coderModel) &&
+                        (draftField as TextField).bold
+                      }
+                      onChange={(e) => {
                         const newBold = e.target.checked;
                         const isCij = isCijCoder(coderModel);
-                        const currentContent = (draftField as TextField).content || 'DefaultText';
-                        const currentFont = (draftField as TextField).fontFace || 'Arial';
-                        const currentPt = (draftField as TextField).fontSizePt || 11;
-                        const widthPct = (draftField as TextField).widthPercentage || 100;
+                        const currentContent =
+                          (draftField as TextField).content || "DefaultText";
+                        const currentFont =
+                          (draftField as TextField).fontFace || "Arial";
+                        const currentPt =
+                          (draftField as TextField).fontSizePt || 11;
+                        const widthPct =
+                          (draftField as TextField).widthPercentage || 100;
                         const bounds = calculateFieldTextBounds(
                           currentContent,
                           currentFont,
                           currentPt,
                           isCij,
                           newBold,
-                          widthPct
+                          widthPct,
                         );
                         setDraftField({
                           ...draftField,
                           bold: newBold,
                           widthMm: bounds.widthMm,
-                          heightMm: bounds.heightMm
+                          heightMm: bounds.heightMm,
                         } as TextField);
                       }}
                       className="w-3.5 h-3.5 text-blue-600 rounded"
                     />
-                    Bold {isCijCoder(coderModel) && <span className="text-[11px] text-slate-400">(Không áp dụng cho máy CIJ)</span>}
+                    Bold{" "}
+                    {isCijCoder(coderModel) && (
+                      <span className="text-[11px] text-slate-400">
+                        (Không áp dụng cho máy CIJ)
+                      </span>
+                    )}
                   </label>
                 </div>
               </div>
@@ -739,23 +1779,37 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           )}
 
           {/* BARCODE TAB */}
-          {activeTab === 'barcode' && isBarcode && (
+          {activeTab === "barcode" && isBarcode && (
             <div className="space-y-3">
               <div>
-                <span className="text-slate-600 text-xs block mb-1">Dữ liệu mã vạch (Data Content)</span>
+                <span className="text-slate-600 text-xs block mb-1">
+                  Dữ liệu mã vạch (Data Content)
+                </span>
                 <input
                   type="text"
                   value={(draftField as BarcodeField).dataContent}
-                  onChange={e => setDraftField({ ...draftField, dataContent: e.target.value } as BarcodeField)}
+                  onChange={(e) =>
+                    setDraftField({
+                      ...draftField,
+                      dataContent: e.target.value,
+                    } as BarcodeField)
+                  }
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
                 />
               </div>
 
               <div>
-                <span className="text-slate-600 text-xs block mb-1">Loại mã vạch (Symbology)</span>
+                <span className="text-slate-600 text-xs block mb-1">
+                  Loại mã vạch (Symbology)
+                </span>
                 <select
                   value={(draftField as BarcodeField).symbology}
-                  onChange={e => setDraftField({ ...draftField, symbology: e.target.value as any } as BarcodeField)}
+                  onChange={(e) =>
+                    setDraftField({
+                      ...draftField,
+                      symbology: e.target.value as any,
+                    } as BarcodeField)
+                  }
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
                 >
                   <option value="Code128">Code 128 (GS1-128)</option>
@@ -764,37 +1818,43 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   <option value="UPCA">UPC-A</option>
                   <option value="Code39">Code 39</option>
                   <option value="ITF">ITF-14 (Thùng carton)</option>
-                  <option value="DataMatrix">GS1 DataMatrix (2D Dược phẩm)</option>
+                  <option value="DataMatrix">
+                    GS1 DataMatrix (2D Dược phẩm)
+                  </option>
                   <option value="QR">QR Code</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <span className="text-slate-600 text-xs block mb-1">Độ phóng đại (Mag)</span>
+                  <span className="text-slate-600 text-xs block mb-1">
+                    Độ phóng đại (Mag)
+                  </span>
                   <input
                     type="number"
                     min={1}
                     max={6}
                     value={(draftField as BarcodeField).mag || 2}
-                    onChange={e =>
+                    onChange={(e) =>
                       setDraftField({
                         ...draftField,
-                        mag: parseInt(e.target.value) || 2
+                        mag: parseInt(e.target.value) || 2,
                       } as BarcodeField)
                     }
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
                   />
                 </div>
                 <div>
-                  <span className="text-slate-600 text-xs block mb-1">Chiều cao vạch (Dots)</span>
+                  <span className="text-slate-600 text-xs block mb-1">
+                    Chiều cao vạch (Dots)
+                  </span>
                   <input
                     type="number"
                     value={(draftField as BarcodeField).barHeightDots || 50}
-                    onChange={e =>
+                    onChange={(e) =>
                       setDraftField({
                         ...draftField,
-                        barHeightDots: parseInt(e.target.value) || 50
+                        barHeightDots: parseInt(e.target.value) || 50,
                       } as BarcodeField)
                     }
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
@@ -806,10 +1866,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                 <input
                   type="checkbox"
                   checked={(draftField as BarcodeField).humanReadable}
-                  onChange={e =>
+                  onChange={(e) =>
                     setDraftField({
                       ...draftField,
-                      humanReadable: e.target.checked
+                      humanReadable: e.target.checked,
                     } as BarcodeField)
                   }
                   className="w-3.5 h-3.5 text-blue-600 rounded"
@@ -820,79 +1880,120 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           )}
 
           {/* GENERAL TAB (Screenshot 7_3) */}
-          {activeTab === 'general' && (
+          {activeTab === "general" && (
             <div className="space-y-3">
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Field Name</span>
+                  <span className="font-medium text-slate-700 text-xs">
+                    Field Name
+                  </span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <input
                   type="text"
                   value={draftField.name}
-                  onChange={e => setDraftField({ ...draftField, name: e.target.value })}
+                  onChange={(e) =>
+                    setDraftField({ ...draftField, name: e.target.value })
+                  }
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
                 />
               </div>
 
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Position and Size</span>
+                  <span className="font-medium text-slate-700 text-xs">
+                    Position and Size
+                  </span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <div className="grid grid-cols-2 gap-3 pl-2">
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">X Position (mm)</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      X Position (mm)
+                    </span>
                     <input
                       type="number"
                       step="0.1"
                       value={draftField.xMm}
-                      onChange={e => setDraftField({ ...draftField, xMm: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          xMm: parseFloat(e.target.value) || 0,
+                        })
+                      }
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
                     />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">Y Position (mm)</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      Y Position (mm)
+                    </span>
                     <input
                       type="number"
                       step="0.1"
                       value={draftField.yMm}
-                      onChange={e => setDraftField({ ...draftField, yMm: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          yMm: parseFloat(e.target.value) || 0,
+                        })
+                      }
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
                     />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">Width (mm)</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      Width (mm)
+                    </span>
                     <input
                       type="number"
                       step="0.1"
                       value={draftField.widthMm}
-                      readOnly={isText}
-                      disabled={isText}
-                      onChange={e => setDraftField({ ...draftField, widthMm: parseFloat(e.target.value) || 1 })}
-                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isText ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'}`}
+                      readOnly={isTextOrTime}
+                      disabled={isTextOrTime}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          widthMm: parseFloat(e.target.value) || 1,
+                        })
+                      }
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isTextOrTime ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
                     />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-600 block mb-1">Height (mm)</span>
+                    <span className="text-xs text-slate-600 block mb-1">
+                      Height (mm)
+                    </span>
                     <input
                       type="number"
                       step="0.1"
                       value={draftField.heightMm}
-                      readOnly={isText}
-                      disabled={isText}
-                      onChange={e => setDraftField({ ...draftField, heightMm: parseFloat(e.target.value) || 1 })}
-                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isText ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'}`}
+                      readOnly={isTextOrTime}
+                      disabled={isTextOrTime}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          heightMm: parseFloat(e.target.value) || 1,
+                        })
+                      }
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isTextOrTime ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <span className="text-xs text-slate-600 block mb-1 font-medium">Orientation (Degrees)</span>
+                <span className="text-xs text-slate-600 block mb-1 font-medium">
+                  Orientation (Degrees)
+                </span>
                 <select
                   value={draftField.rotation}
-                  onChange={e => setDraftField({ ...draftField, rotation: parseInt(e.target.value) as any })}
+                  onChange={(e) =>
+                    setDraftField({
+                      ...draftField,
+                      rotation: parseInt(e.target.value) as any,
+                    })
+                  }
                   className="w-32 bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
                 >
                   <option value={0}>0</option>
@@ -904,7 +2005,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
               <div>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <span className="font-medium text-slate-700 text-xs">Features</span>
+                  <span className="font-medium text-slate-700 text-xs">
+                    Features
+                  </span>
                   <div className="flex-1 h-px bg-slate-300" />
                 </div>
                 <div className="space-y-2 pl-2">
@@ -914,7 +2017,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         type="radio"
                         name="printedStatus"
                         checked={!draftField.nonPrinted}
-                        onChange={() => setDraftField({ ...draftField, nonPrinted: false })}
+                        onChange={() =>
+                          setDraftField({ ...draftField, nonPrinted: false })
+                        }
                         className="w-3.5 h-3.5 text-blue-600"
                       />
                       Printed
@@ -924,21 +2029,40 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         type="radio"
                         name="printedStatus"
                         checked={!!draftField.nonPrinted}
-                        onChange={() => setDraftField({ ...draftField, nonPrinted: true })}
+                        onChange={() =>
+                          setDraftField({ ...draftField, nonPrinted: true })
+                        }
                         className="w-3.5 h-3.5 text-blue-600"
                       />
                       Non-Printed
                     </label>
                   </div>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 pt-0.5">
-                    <input
-                      type="checkbox"
-                      checked={draftField.inverse}
-                      onChange={e => setDraftField({ ...draftField, inverse: e.target.checked })}
-                      className="w-3.5 h-3.5 text-blue-600 rounded"
-                    />
-                    Field Inverse
-                  </label>
+
+                  <div className="space-y-1.5 pt-0.5">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={draftField.inverse}
+                        onChange={(e) =>
+                          setDraftField({
+                            ...draftField,
+                            inverse: e.target.checked,
+                          })
+                        }
+                        className="w-3.5 h-3.5 text-blue-600 rounded"
+                      />
+                      Field Inverse
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={false}
+                        readOnly
+                        className="w-3.5 h-3.5 text-blue-600 rounded"
+                      />
+                      Field Mirror Image
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -972,18 +2096,21 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
       <FieldMergerModal
         isOpen={isMergerOpen}
         currentFieldId={draftField.id}
-        initialSourceIds={(draftField as TextField).mergeConfig?.sourceFieldIds || []}
+        initialSourceIds={
+          (draftField as TextField).mergeConfig?.sourceFieldIds || []
+        }
         allFields={existingFields}
         onClose={() => setIsMergerOpen(false)}
         onConfirm={(selectedSourceIds) => {
           const tf = draftField as TextField;
           const newMergeConfig = { sourceFieldIds: selectedSourceIds };
           const evaluated = evaluateMergeField(
-            { ...tf, textCategory: 'Merge Field', mergeConfig: newMergeConfig },
-            existingFields
+            { ...tf, textCategory: "Merge Field", mergeConfig: newMergeConfig },
+            existingFields,
           );
           const isCij = isCijCoder(coderModel);
-          const currentFont = tf.fontFace || (isCij ? '5 high International' : 'Arial');
+          const currentFont =
+            tf.fontFace || (isCij ? "5 high International" : "Arial");
           const currentPtOrDots = isCij
             ? tf.fontSizeDots || 5
             : tf.fontSizePt || 11;
@@ -992,21 +2119,103 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
             currentFont,
             currentPtOrDots,
             isCij,
-            !!tf.bold
+            !!tf.bold,
           );
 
           setDraftField({
             ...tf,
-            textCategory: 'Merge Field',
+            textCategory: "Merge Field",
             mergeConfig: newMergeConfig,
             content: evaluated,
             defaultText: evaluated,
             widthMm: bounds.widthMm,
             heightMm: bounds.heightMm,
-            ...(isCij ? { fontSizeDots: bounds.dots } : {})
+            ...(isCij ? { fontSizeDots: bounds.dots } : {}),
           });
         }}
       />
+
+      {/* Advanced Time Builder Modal */}
+      {isTime && (
+        <AdvancedTimeBuilderModal
+          isOpen={isAdvancedTimeOpen}
+          initialTokens={(draftField as TextField)?.timeConfig?.selectedTokens}
+          initialFormat={
+            (draftField as TextField)?.timeConfig?.customFormat ||
+            (draftField as TextField)?.timeConfig?.format ||
+            "HH:mm"
+          }
+          initialSeparator={
+            (draftField as TextField)?.timeConfig?.separator || "Colon(:)"
+          }
+          onClose={() => setIsAdvancedTimeOpen(false)}
+          onApply={(tokens, customFormat) => {
+            updateTimeField(
+              customFormat,
+              (draftField as TextField)?.timeConfig?.separator || "Colon(:)",
+              customFormat,
+              (draftField as TextField)?.timeConfig?.timeToUse || "Coder Time",
+              true,
+              tokens,
+            );
+            setIsAdvancedTimeOpen(false);
+          }}
+        />
+      )}
+
+      {/* Advanced Date Builder Modal */}
+      {isDate && (
+        <AdvancedDateBuilderModal
+          isOpen={isAdvancedDateOpen}
+          initialTokens={(draftField as TextField)?.dateConfig?.selectedTokens}
+          initialFormat={
+            (draftField as TextField)?.dateConfig?.customFormat ||
+            (draftField as TextField)?.dateConfig?.format ||
+            "dd MM yyyy"
+          }
+          initialSeparator={
+            (draftField as TextField)?.dateConfig?.separator || "Space( )"
+          }
+          isAdvanced={(draftField as TextField)?.dateConfig?.isAdvanced}
+          onClose={() => setIsAdvancedDateOpen(false)}
+          onApply={(tokens, customFormat) => {
+            updateDateField(
+              "User Defined",
+              (draftField as TextField)?.dateConfig?.separator || "Space( )",
+              (draftField as TextField)?.dateConfig?.dateType || "Current Date",
+              (draftField as TextField)?.dateConfig?.calculationToUse,
+              undefined,
+              customFormat,
+              true,
+              tokens,
+            );
+            setIsAdvancedDateOpen(false);
+          }}
+        />
+      )}
+      {/* Date Calculation Manager Modal */}
+      {isDate && (
+        <DateCalculationManagerModal
+          isOpen={isCalcManagerOpen}
+          currentCalculation={
+            (draftField as TextField)?.dateConfig?.calculationToUse
+          }
+          customCalculations={customCalculations}
+          onClose={() => setIsCalcManagerOpen(false)}
+          onApply={(selectedTmpl, _allTemplates, newCustom) => {
+            onUpdateCustomCalculations?.(newCustom);
+            const chosenName = selectedTmpl.name || selectedTmpl.label;
+            const tf = draftField as TextField;
+            updateDateField(
+              tf?.dateConfig?.format || "dd MM yyyy",
+              tf?.dateConfig?.separator || "Space( )",
+              "Calculated Date",
+              chosenName,
+            );
+          }}
+          onSaveCustomCalculations={onUpdateCustomCalculations}
+        />
+      )}
     </div>
   );
 };

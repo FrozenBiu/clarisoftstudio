@@ -52,5 +52,6 @@ export interface StudioState {
   spaceSelectedFields: (direction: 'horizontal' | 'vertical', spacingMm: number) => void;
   nudgeSelectedField: (dxMm: number, dyMm: number) => void;
   rotateSelectedField: (angleDelta: 90 | -90) => void;
+  setDateCalculations: (templates: import('../lib/dateFormatter').DateCalculationTemplate[]) => void;
   selectCoderConfirm: (coder: CoderProfile, width: number, height: number) => void;
 }

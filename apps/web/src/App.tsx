@@ -45,6 +45,7 @@ export function App() {
     alignSelectedField,
     spaceSelectedFields,
     rotateSelectedField,
+    setDateCalculations,
     selectCoderConfirm
   } = useStudioStore();
 
@@ -129,6 +130,8 @@ export function App() {
           dpi={doc?.targetPrinter.dpi || 300}
           coderModel={doc?.targetPrinter.model}
           targetPrinter={doc?.targetPrinter}
+          customCalculations={doc?.jobMetadata.dateCalculations || []}
+          onUpdateCustomCalculations={setDateCalculations}
         />
       </div>
 
@@ -184,6 +187,8 @@ export function App() {
         onSave={updateField}
         coderModel={doc?.targetPrinter.model}
         existingFields={doc?.fields || []}
+        customCalculations={doc?.jobMetadata.dateCalculations || []}
+        onUpdateCustomCalculations={setDateCalculations}
       />
 
       <FieldSpacingModal

@@ -1,9 +1,55 @@
-import React from 'react';
-import { Settings, Sliders, Type, Barcode, Shapes, Maximize2, AlertTriangle } from 'lucide-react';
-import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
-import { isCijCoder } from '../lib/coderProfiles';
-import { CIJ_FONTS, getCijFontByName, calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
-import { useSystemFonts } from '../hooks/useSystemFonts';
+import React, { useState, useEffect } from "react";
+import {
+  Settings,
+  Sliders,
+  Type,
+  Barcode,
+  Shapes,
+  Maximize2,
+  AlertTriangle,
+  Clock,
+  Calendar,
+} from "lucide-react";
+import {
+  CiffField,
+  TextField,
+  BarcodeField,
+  GraphicField,
+  DateSeparatorType,
+  DateFieldType,
+} from "@claritysoft/ciff-engine";
+import { isCijCoder } from "../lib/coderProfiles";
+import {
+  CIJ_FONTS,
+  getCijFontByName,
+  calculateCijTextBounds,
+  calculateFieldTextBounds,
+} from "../lib/cijFonts";
+import { useSystemFonts } from "../hooks/useSystemFonts";
+import {
+  isTimeField,
+  formatTime,
+  formatTokens,
+  TIME_FORMAT_OPTIONS,
+  TIME_SEPARATOR_OPTIONS,
+  TimeSeparatorType,
+} from "../lib/timeFormatter";
+import {
+  isDateField,
+  formatDate,
+  formatDateTokens,
+  parseDateFormatToTokens,
+  normalizeDateTokens,
+  DATE_FORMAT_OPTIONS,
+  DATE_SEPARATOR_OPTIONS,
+  DEFAULT_CALCULATION_TEMPLATES,
+  getOffsetDaysForDateConfig,
+  getDocumentCalculations,
+  DateCalculationTemplate,
+} from "../lib/dateFormatter";
+import { AdvancedTimeBuilderModal } from "./modals/AdvancedTimeBuilderModal";
+import { AdvancedDateBuilderModal } from "./modals/AdvancedDateBuilderModal";
+import { DateCalculationManagerModal } from "./modals/DateCalculationManagerModal";
 
 interface PropertyInspectorProps {
   field: CiffField | null;
@@ -15,6 +61,8 @@ interface PropertyInspectorProps {
     printheadWidthMm: number;
     printheadHeightMm: number;
   };
+  customCalculations?: DateCalculationTemplate[];
+  onUpdateCustomCalculations?: (templates: DateCalculationTemplate[]) => void;
 }
 
 export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
@@ -23,16 +71,38 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   onOpenModal,
   dpi,
   coderModel,
-  targetPrinter
+  targetPrinter,
+  customCalculations = [],
+  onUpdateCustomCalculations,
 }) => {
   const systemFonts = useSystemFonts();
+  const isDate = isDateField(field);
+  const isTime = !isDate && isTimeField(field);
+
+  const [, setTick] = useState<number>(0);
+  const [isAdvancedTimeOpen, setIsAdvancedTimeOpen] = useState(false);
+  const [isAdvancedDateOpen, setIsAdvancedDateOpen] = useState(false);
+  const [isCalcManagerOpen, setIsCalcManagerOpen] = useState(false);
+  const calculationTemplates = getDocumentCalculations(customCalculations);
+
+  useEffect(() => {
+    if (!isTime) return;
+    const interval = setInterval(() => {
+      setTick((t) => t + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isTime]);
+
   if (!field) {
     return (
       <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 p-6 flex flex-col items-center justify-center text-center text-slate-500 select-none text-[13px]">
         <Settings className="w-12 h-12 mb-3 opacity-30 stroke-[1.5]" />
-        <p className="font-semibold text-slate-700 text-[14px]">Chưa chọn phần tử</p>
+        <p className="font-semibold text-slate-700 text-[14px]">
+          Chưa chọn phần tử
+        </p>
         <p className="text-slate-500 mt-1 leading-relaxed text-[12px]">
-          Nhấp hoặc nhấp đúp vào bất kỳ phần tử trên bản tin để mở bảng thuộc tính chi tiết.
+          Nhấp hoặc nhấp đúp vào bất kỳ phần tử trên bản tin để mở bảng thuộc
+          tính chi tiết.
         </p>
       </aside>
     );
@@ -49,28 +119,326 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   const boundW = isRotated ? field.heightMm : field.widthMm;
   const boundH = isRotated ? field.widthMm : field.heightMm;
 
-  const isOutOfBounds = !field.nonPrinted && targetPrinter && (
-    field.xMm < -0.05 ||
-    field.yMm < -0.05 ||
-    (field.xMm + boundW) > (targetPrinter.printheadWidthMm + 0.05) ||
-    (field.yMm + boundH) > (targetPrinter.printheadHeightMm + 0.05)
-  );
+  const isOutOfBounds =
+    !field.nonPrinted &&
+    targetPrinter &&
+    (field.xMm < -0.05 ||
+      field.yMm < -0.05 ||
+      field.xMm + boundW > targetPrinter.printheadWidthMm + 0.05 ||
+      field.yMm + boundH > targetPrinter.printheadHeightMm + 0.05);
 
-  const isTextField = field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE';
+  const isTextField =
+    field.type === "TEXT_FIXED" || field.type === "TEXT_VARIABLE";
+
+  const tf = field as TextField;
+  const isTimeAdvanced =
+    isTime &&
+    (!!tf.timeConfig?.isAdvanced || tf.timeConfig?.format === "User Defined");
+  const currentTimeFormat = isTimeAdvanced
+    ? "User Defined"
+    : tf.timeConfig?.format || "HH:mm";
+  const currentSeparator: TimeSeparatorType =
+    tf.timeConfig?.separator || "Colon(:)";
+  const currentTokens = tf.timeConfig?.selectedTokens;
+  const currentCustom = tf.timeConfig?.customFormat;
+
+  const livePreview = isTime
+    ? isTimeAdvanced && currentTokens && currentTokens.length > 0
+      ? formatTokens(currentTokens, new Date())
+      : formatTime(
+          new Date(),
+          currentTimeFormat === "User Defined"
+            ? currentCustom || "HH:mm"
+            : currentTimeFormat,
+          currentSeparator,
+          currentCustom,
+        )
+    : "";
+
+  const isDateAdvanced =
+    isDate &&
+    (!!tf.dateConfig?.isAdvanced || tf.dateConfig?.format === "User Defined");
+  const currentDateType: DateFieldType =
+    tf.dateConfig?.dateType || "Current Date";
+  const currentDateFormat = isDateAdvanced
+    ? "User Defined"
+    : tf.dateConfig?.format || "dd MM yyyy";
+  const currentDateSeparator: DateSeparatorType =
+    tf.dateConfig?.separator || "Space( )";
+  const currentDateTokens = tf.dateConfig?.selectedTokens;
+  const currentDateCustom = tf.dateConfig?.customFormat;
+  const rawDateCalc =
+    tf.dateConfig?.calculationToUse || DEFAULT_CALCULATION_TEMPLATES[0].label;
+  const currentDateCalc = rawDateCalc.replace(/^\+\s*/, "");
+  const dateOffsetDays =
+    currentDateType === "Calculated Date"
+      ? getOffsetDaysForDateConfig(tf.dateConfig, calculationTemplates)
+      : 0;
+
+  const liveDatePreview = isDate
+    ? isDateAdvanced && currentDateTokens && currentDateTokens.length > 0
+      ? formatDateTokens(
+          currentDateTokens,
+          new Date(Date.now() + dateOffsetDays * 86400000),
+        )
+      : formatDate(
+          new Date(),
+          currentDateFormat === "User Defined"
+            ? currentDateCustom || "dd MM yyyy"
+            : currentDateFormat,
+          currentDateSeparator,
+          currentDateCustom,
+          dateOffsetDays,
+        )
+    : "";
+
+  const updateDateFieldConfig = (
+    newFormat: string,
+    newSep: DateSeparatorType,
+    dateType?: DateFieldType,
+    calculationToUse?: string,
+    isAdvanced?: boolean,
+    tokens?: string[],
+    customFormat?: string,
+  ) => {
+    if (!field) return;
+    const isCij = isCijCoder(coderModel);
+    const currentFont =
+      tf.fontFace || (isCij ? "5 high International" : "Arial");
+    const currentPtOrDots = isCij ? tf.fontSizeDots || 5 : tf.fontSizePt || 11;
+    const widthPct = tf.widthPercentage || 100;
+
+    const nextDateType =
+      dateType !== undefined ? dateType : tf.dateConfig?.dateType || "Current Date";
+    const rawCalc =
+      calculationToUse !== undefined
+        ? calculationToUse
+        : tf.dateConfig?.calculationToUse || DEFAULT_CALCULATION_TEMPLATES[0].label;
+    const nextCalc = rawCalc.replace(/^\+\s*/, "");
+
+    const nextIsAdvanced =
+      isAdvanced !== undefined ? isAdvanced : newFormat === "User Defined";
+    const rawTokens =
+      tokens !== undefined
+        ? tokens
+        : nextIsAdvanced
+          ? tf.dateConfig?.selectedTokens
+          : parseDateFormatToTokens(newFormat, newSep);
+    const nextTokens = rawTokens
+      ? normalizeDateTokens(rawTokens, newSep)
+      : undefined;
+    const nextCustom =
+      customFormat !== undefined
+        ? customFormat
+        : nextIsAdvanced
+          ? tf.dateConfig?.customFormat
+          : undefined;
+
+    const offsetDays =
+      nextDateType === "Calculated Date"
+        ? getOffsetDaysForDateConfig(
+            { dateType: nextDateType, calculationToUse: nextCalc } as any,
+            calculationTemplates,
+          )
+        : 0;
+
+    let newContent: string;
+    if (nextIsAdvanced && nextTokens && nextTokens.length > 0) {
+      newContent = formatDateTokens(
+        nextTokens,
+        new Date(Date.now() + offsetDays * 86400000),
+      );
+    } else if (nextIsAdvanced && nextCustom) {
+      newContent = formatDate(
+        new Date(),
+        nextCustom,
+        newSep,
+        nextCustom,
+        offsetDays,
+      );
+    } else {
+      newContent = formatDate(
+        new Date(),
+        newFormat === "User Defined" ? "dd MM yyyy" : newFormat,
+        newSep,
+        undefined,
+        offsetDays,
+      );
+    }
+
+    const bounds = calculateFieldTextBounds(
+      newContent,
+      currentFont,
+      currentPtOrDots,
+      isCij,
+      !!tf.bold,
+      widthPct,
+    );
+
+    onChange({
+      ...tf,
+      content: newContent,
+      widthMm: bounds.widthMm,
+      heightMm: bounds.heightMm,
+      dateConfig: {
+        format: newFormat,
+        separator: newSep,
+        dateToUse: "Coder Date",
+        dateType: nextDateType,
+        language: tf.dateConfig?.language || "English",
+        calculationToUse: nextCalc,
+        isAdvanced: nextIsAdvanced,
+        selectedTokens: nextTokens,
+        customFormat: nextCustom,
+        userEntered: tf.dateConfig?.userEntered,
+      },
+      variableConfig: {
+        source: nextDateType === "Calculated Date" ? "EXPIRY" : "CLOCK",
+        formatString: nextIsAdvanced ? nextCustom || newFormat : newFormat,
+        offsetDays,
+      },
+    } as TextField);
+  };
+
+  const updateTimeFieldConfig = (
+    newFormat: string,
+    newSep: TimeSeparatorType,
+    isAdvanced?: boolean,
+    tokens?: string[],
+    customFormat?: string,
+  ) => {
+    if (!field) return;
+    const isCij = isCijCoder(coderModel);
+    const currentFont =
+      tf.fontFace || (isCij ? "5 high International" : "Arial");
+    const currentPtOrDots = isCij ? tf.fontSizeDots || 5 : tf.fontSizePt || 11;
+    const widthPct = tf.widthPercentage || 100;
+
+    const nextIsAdvanced =
+      isAdvanced !== undefined ? isAdvanced : newFormat === "User Defined";
+    const nextTokens =
+      tokens !== undefined
+        ? tokens
+        : nextIsAdvanced
+          ? tf.timeConfig?.selectedTokens
+          : undefined;
+    const nextCustom =
+      customFormat !== undefined
+        ? customFormat
+        : nextIsAdvanced
+          ? tf.timeConfig?.customFormat
+          : undefined;
+
+    let newContent: string;
+    if (nextIsAdvanced && nextTokens && nextTokens.length > 0) {
+      newContent = formatTokens(nextTokens, new Date());
+    } else if (nextIsAdvanced && nextCustom) {
+      newContent = formatTime(new Date(), nextCustom, newSep, nextCustom);
+    } else {
+      newContent = formatTime(
+        new Date(),
+        newFormat === "User Defined" ? "HH:mm" : newFormat,
+        newSep,
+      );
+    }
+
+    const bounds = calculateFieldTextBounds(
+      newContent,
+      currentFont,
+      currentPtOrDots,
+      isCij,
+      !!tf.bold,
+      widthPct,
+    );
+
+    onChange({
+      ...tf,
+      content: newContent,
+      widthMm: bounds.widthMm,
+      heightMm: bounds.heightMm,
+      timeConfig: {
+        format: newFormat,
+        separator: newSep,
+        customFormat: nextCustom,
+        isAdvanced: nextIsAdvanced,
+        selectedTokens: nextTokens,
+        timeToUse: "Coder Time",
+        timeType: "Current Time",
+        language: "English",
+      },
+      variableConfig: {
+        source: "CLOCK",
+        formatString: nextIsAdvanced ? nextCustom || newFormat : newFormat,
+      },
+    } as TextField);
+  };
+
+  const handleFontOrStyleChange = (
+    newFont?: string,
+    newPtOrDots?: number,
+    newBold?: boolean,
+    newWidthPct?: number,
+  ) => {
+    if (!field) return;
+    const isCij = isCijCoder(coderModel);
+    const font =
+      newFont !== undefined
+        ? newFont
+        : tf.fontFace || (isCij ? "5 high International" : "Arial");
+    const ptOrDots =
+      newPtOrDots !== undefined
+        ? newPtOrDots
+        : isCij
+          ? tf.fontSizeDots || 5
+          : tf.fontSizePt || 11;
+    const bold = newBold !== undefined ? newBold : !!tf.bold;
+    const widthPct =
+      newWidthPct !== undefined ? newWidthPct : tf.widthPercentage || 100;
+
+    const textToMeasure = isTime
+      ? livePreview || tf.content || "11:29:19"
+      : isDate
+        ? liveDatePreview || tf.content || "22 10 2026"
+        : tf.content || "DefaultText";
+    const bounds = calculateFieldTextBounds(
+      textToMeasure,
+      font,
+      ptOrDots,
+      isCij,
+      bold,
+      widthPct,
+    );
+
+    onChange({
+      ...tf,
+      fontFace: font,
+      ...(isCij
+        ? { fontSizeDots: bounds.dots }
+        : { fontSizePt: ptOrDots, pitch: ptOrDots }),
+      bold,
+      widthPercentage: widthPct,
+      widthMm: bounds.widthMm,
+      heightMm: bounds.heightMm,
+    } as TextField);
+  };
 
   return (
     <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 flex flex-col h-full text-[13px] z-20 shadow-sm overflow-y-auto font-sans">
       {/* Panel Title */}
       <div className="px-4 py-2.5 border-b border-slate-300 flex items-center justify-between bg-gradient-to-r from-slate-100 to-slate-200">
         <div className="flex items-center gap-2 font-bold text-slate-800 text-[14px]">
-          {field.type === 'BARCODE' ? (
+          {field.type === "BARCODE" ? (
             <Barcode className="w-4 h-4 text-blue-600" />
-          ) : field.type === 'GRAPHIC' ? (
+          ) : field.type === "GRAPHIC" ? (
             <Shapes className="w-4 h-4 text-indigo-600" />
+          ) : isTime ? (
+            <Clock className="w-4 h-4 text-amber-600" />
           ) : (
             <Type className="w-4 h-4 text-emerald-600" />
           )}
-          <span className="truncate max-w-[140px]">{field.name || field.id}</span>
+          <span className="truncate max-w-[140px]">
+            {field.name || field.id}
+          </span>
         </div>
 
         <button
@@ -87,7 +455,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
       {isOutOfBounds && (
         <div className="bg-red-50 border-b border-red-300 p-2.5 text-red-700 text-[12px] flex items-center gap-2 font-medium">
           <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
-          <span>Ngoài vùng in của bản tin! Thông tin sẽ bị mất khi nạp máy in.</span>
+          <span>
+            Ngoài vùng in của bản tin! Thông tin sẽ bị mất khi nạp máy in.
+          </span>
         </div>
       )}
 
@@ -99,47 +469,59 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </label>
           <div className="grid grid-cols-2 gap-2 mt-1.5">
             <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
-              <span className="text-[11px] text-slate-400 block font-mono">X Position (mm)</span>
+              <span className="text-[11px] text-slate-400 block font-mono">
+                X Position (mm)
+              </span>
               <input
                 type="number"
                 step="0.5"
                 value={field.xMm}
-                onChange={e => handleNumChange('xMm', e.target.value)}
+                onChange={(e) => handleNumChange("xMm", e.target.value)}
                 className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
               />
             </div>
             <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
-              <span className="text-[11px] text-slate-400 block font-mono">Y Position (mm)</span>
+              <span className="text-[11px] text-slate-400 block font-mono">
+                Y Position (mm)
+              </span>
               <input
                 type="number"
                 step="0.5"
                 value={field.yMm}
-                onChange={e => handleNumChange('yMm', e.target.value)}
+                onChange={(e) => handleNumChange("yMm", e.target.value)}
                 className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
               />
             </div>
-            <div className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? 'bg-slate-100 cursor-not-allowed' : 'bg-white'}`}>
-              <span className="text-[11px] text-slate-400 block font-mono">Width (mm)</span>
+            <div
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+            >
+              <span className="text-[11px] text-slate-400 block font-mono">
+                Width (mm)
+              </span>
               <input
                 type="number"
                 step="0.5"
                 value={field.widthMm}
                 readOnly={isTextField}
                 disabled={isTextField}
-                onChange={e => handleNumChange('widthMm', e.target.value)}
-                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? 'text-slate-500 cursor-not-allowed' : 'text-slate-800'}`}
+                onChange={(e) => handleNumChange("widthMm", e.target.value)}
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
-            <div className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? 'bg-slate-100 cursor-not-allowed' : 'bg-white'}`}>
-              <span className="text-[11px] text-slate-400 block font-mono">Height (mm)</span>
+            <div
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+            >
+              <span className="text-[11px] text-slate-400 block font-mono">
+                Height (mm)
+              </span>
               <input
                 type="number"
                 step="0.5"
                 value={field.heightMm}
                 readOnly={isTextField}
                 disabled={isTextField}
-                onChange={e => handleNumChange('heightMm', e.target.value)}
-                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? 'text-slate-500 cursor-not-allowed' : 'text-slate-800'}`}
+                onChange={(e) => handleNumChange("heightMm", e.target.value)}
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
           </div>
@@ -148,10 +530,14 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         {/* Orientation & Inverse */}
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-[12px] text-slate-600 font-medium block mb-1">Góc Xoay (Degrees)</label>
+            <label className="text-[12px] text-slate-600 font-medium block mb-1">
+              Góc Xoay (Degrees)
+            </label>
             <select
               value={field.rotation}
-              onChange={e => onChange({ ...field, rotation: Number(e.target.value) as any })}
+              onChange={(e) =>
+                onChange({ ...field, rotation: Number(e.target.value) as any })
+              }
               className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 font-medium text-slate-800 focus:outline-none text-[13px]"
             >
               <option value={0}>0° (Ngang)</option>
@@ -162,22 +548,521 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </div>
 
           <div>
-            <label className="text-[12px] text-slate-600 font-medium block mb-1">In Âm Bản (Inverse)</label>
+            <label className="text-[12px] text-slate-600 font-medium block mb-1">
+              In Âm Bản (Inverse)
+            </label>
             <button
               onClick={() => onChange({ ...field, inverse: !field.inverse })}
               className={`w-full py-1.5 px-2 rounded font-medium border text-center transition-colors text-[13px] ${
                 field.inverse
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
               }`}
             >
-              {field.inverse ? 'Bật (Chữ Trắng)' : 'Tắt'}
+              {field.inverse ? "Bật (Chữ Trắng)" : "Tắt"}
             </button>
+          </div>
+
+          <div className="col-span-2">
+            <label className="text-[12px] text-slate-600 font-medium block mb-1">
+              Trạng Thái In (Print Status)
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onChange({ ...field, nonPrinted: false })}
+                className={`py-1.5 px-2 rounded font-medium border text-center transition-colors text-[12px] ${
+                  !field.nonPrinted
+                    ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Printed
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ ...field, nonPrinted: true })}
+                className={`py-1.5 px-2 rounded font-medium border text-center transition-colors text-[12px] ${
+                  field.nonPrinted
+                    ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Non-Printed
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Text Specific Settings */}
-        {(field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') && (
+        {/* Date Field Specific Settings */}
+        {isDate && (
+          <div className="pt-2 border-t border-slate-300 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                Thuộc Tính Ngày Tháng (Date)
+              </label>
+              <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-800 font-semibold rounded">
+                Live Date
+              </span>
+            </div>
+
+            {/* Live Display Preview */}
+            <div>
+              <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                Ngày thực tế (Preview)
+              </span>
+              <div className="bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 flex items-center justify-between shadow-inner">
+                <span className="font-mono font-bold text-slate-800 text-[14px] tracking-wide">
+                  {liveDatePreview}
+                </span>
+                <span className="flex items-center gap-1 text-[10px] text-blue-600 font-semibold bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                  Live
+                </span>
+              </div>
+            </div>
+
+            {/* Date Format & Separator */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Format
+                </span>
+                <select
+                  value={currentDateFormat}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "User Defined") {
+                      if (
+                        tf.dateConfig?.selectedTokens &&
+                        tf.dateConfig.selectedTokens.length > 0
+                      ) {
+                        updateDateFieldConfig(
+                          "User Defined",
+                          currentDateSeparator,
+                          currentDateType,
+                          currentDateCalc,
+                          true,
+                        );
+                      } else {
+                        setIsAdvancedDateOpen(true);
+                      }
+                    } else {
+                      updateDateFieldConfig(
+                        val,
+                        currentDateSeparator,
+                        currentDateType,
+                        currentDateCalc,
+                        false,
+                      );
+                    }
+                  }}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px] font-mono"
+                >
+                  {DATE_FORMAT_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      disabled={!opt.supported}
+                    >
+                      {opt.supported ? "✔ " : "❌ "}
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span
+                  className={`text-[12px] block mb-1 font-medium ${isDateAdvanced ? "text-slate-400" : "text-slate-600"}`}
+                >
+                  Separator
+                </span>
+                <select
+                  disabled={isDateAdvanced}
+                  value={currentDateSeparator}
+                  onChange={(e) =>
+                    updateDateFieldConfig(
+                      currentDateFormat,
+                      e.target.value as DateSeparatorType,
+                      currentDateType,
+                      currentDateCalc,
+                      false,
+                    )
+                  }
+                  className={`w-full border border-slate-300 rounded px-2 py-1 focus:outline-none text-[12px] h-[30px] font-sans ${
+                    isDateAdvanced
+                      ? "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                      : "bg-white text-slate-800"
+                  }`}
+                >
+                  {DATE_SEPARATOR_OPTIONS.map((sep) => (
+                    <option key={sep} value={sep}>
+                      {sep}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Quick Button to Open Advanced Date Builder */}
+            <button
+              type="button"
+              onClick={() => setIsAdvancedDateOpen(true)}
+              className="w-full py-1.5 text-xs text-blue-700 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+            >
+              <Sliders className="w-3.5 h-3.5 text-blue-600" />
+              <span>Advanced Date Builder</span>
+            </button>
+
+            {/* Date Type */}
+            <div>
+              <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                Date Type
+              </span>
+              <select
+                value={currentDateType}
+                onChange={(e) =>
+                  updateDateFieldConfig(
+                    currentDateFormat,
+                    currentDateSeparator,
+                    e.target.value as DateFieldType,
+                    currentDateCalc,
+                    isDateAdvanced,
+                  )
+                }
+                className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+              >
+                <option value="Current Date">Current Date (Ngày hiện tại)</option>
+                <option value="User Entered Date">User Entered Date (Nhập ngày)</option>
+                <option value="Calculated Date">Calculated Date (Hạn sử dụng)</option>
+              </select>
+            </div>
+
+            {/* When Calculated Date: Calculation to Use */}
+            {currentDateType === "Calculated Date" && (
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Calculation to Use (Offset HSD)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={currentDateCalc}
+                    onChange={(e) =>
+                      updateDateFieldConfig(
+                        currentDateFormat,
+                        currentDateSeparator,
+                        currentDateType,
+                        e.target.value,
+                        isDateAdvanced,
+                      )
+                    }
+                    className="flex-1 bg-white border border-slate-300 rounded px-2.5 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                  >
+                    {calculationTemplates.map((tmpl) => {
+                      const val = tmpl.name || tmpl.label;
+                      return (
+                        <option key={tmpl.id} value={val}>
+                          {val}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setIsCalcManagerOpen(true)}
+                    title="Mở Date Calculation Manager"
+                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded text-slate-700 text-xs font-medium h-[30px] shadow-sm whitespace-nowrap"
+                  >
+                    Manager
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Font, Size, Bold for Date Field */}
+            <div className="grid grid-cols-2 gap-2 items-start pt-2 border-t border-slate-200">
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font
+                </span>
+                <select
+                  value={
+                    tf.fontFace ||
+                    (isCijCoder(coderModel) ? "5 high International" : "Arial")
+                  }
+                  onChange={(e) => handleFontOrStyleChange(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                >
+                  {isCijCoder(coderModel)
+                    ? CIJ_FONTS.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))
+                    : (() => {
+                        const currentFace = tf.fontFace;
+                        const fontsToRender =
+                          currentFace && !systemFonts.includes(currentFace)
+                            ? [currentFace, ...systemFonts]
+                            : systemFonts;
+                        return fontsToRender.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ));
+                      })()}
+                </select>
+
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                  <input
+                    type="checkbox"
+                    disabled={isCijCoder(coderModel)}
+                    checked={!isCijCoder(coderModel) && !!tf.bold}
+                    onChange={(e) =>
+                      handleFontOrStyleChange(
+                        undefined,
+                        undefined,
+                        e.target.checked,
+                      )
+                    }
+                    className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span>Bold</span>
+                </label>
+              </div>
+
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font size
+                </span>
+                {isCijCoder(coderModel) ? (
+                  <input
+                    type="text"
+                    disabled
+                    value={
+                      tf.fontSizeDots || getCijFontByName(tf.fontFace).dots
+                    }
+                    className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-slate-700 cursor-not-allowed text-[12px] h-[30px]"
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="144"
+                    value={tf.fontSizePt || tf.pitch || 11}
+                    onChange={(e) => {
+                      const pt = parseFloat(e.target.value) || 1;
+                      handleFontOrStyleChange(undefined, pt);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Time Field Specific Settings */}
+        {isTime && (
+          <div className="pt-2 border-t border-slate-300 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                Thuộc Tính Thời Gian (Time)
+              </label>
+              <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 font-semibold rounded">
+                Live Clock
+              </span>
+            </div>
+
+            {/* Live Display Preview */}
+            <div>
+              <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                Thời gian thực (Preview)
+              </span>
+              <div className="bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 flex items-center justify-between shadow-inner">
+                <span className="font-mono font-bold text-slate-800 text-[14px] tracking-wide">
+                  {livePreview}
+                </span>
+                <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-semibold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live
+                </span>
+              </div>
+            </div>
+
+            {/* Format & Separator */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Format
+                </span>
+                <select
+                  value={currentTimeFormat}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "User Defined") {
+                      if (
+                        tf.timeConfig?.selectedTokens &&
+                        tf.timeConfig.selectedTokens.length > 0
+                      ) {
+                        updateTimeFieldConfig(
+                          "User Defined",
+                          currentSeparator,
+                          true,
+                        );
+                      } else {
+                        setIsAdvancedTimeOpen(true);
+                      }
+                    } else {
+                      updateTimeFieldConfig(val, currentSeparator, false);
+                    }
+                  }}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px] font-mono"
+                >
+                  {TIME_FORMAT_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      disabled={!opt.supported}
+                    >
+                      {opt.supported ? "✔ " : "❌ "}
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span
+                  className={`text-[12px] block mb-1 font-medium ${isTimeAdvanced ? "text-slate-400" : "text-slate-600"}`}
+                >
+                  Separator
+                </span>
+                <select
+                  disabled={isTimeAdvanced}
+                  value={currentSeparator}
+                  onChange={(e) =>
+                    updateTimeFieldConfig(
+                      currentTimeFormat,
+                      e.target.value as TimeSeparatorType,
+                      isTimeAdvanced,
+                    )
+                  }
+                  className={`w-full border border-slate-300 rounded px-2 py-1 focus:outline-none text-[12px] h-[30px] font-sans ${
+                    isTimeAdvanced
+                      ? "bg-slate-100 text-slate-400 cursor-not-allowed select-none"
+                      : "bg-white text-slate-800"
+                  }`}
+                >
+                  {TIME_SEPARATOR_OPTIONS.map((sep) => (
+                    <option key={sep} value={sep}>
+                      {sep}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Quick Button to Open Advanced Time Builder */}
+            <button
+              type="button"
+              onClick={() => setIsAdvancedTimeOpen(true)}
+              className="w-full py-1.5 text-xs text-blue-700 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+            >
+              <Sliders className="w-3.5 h-3.5 text-blue-600" />
+              <span>Advanced Builder</span>
+            </button>
+
+            {/* Font, Size, Bold */}
+            <div className="grid grid-cols-2 gap-2 items-start">
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font
+                </span>
+                <select
+                  value={
+                    tf.fontFace ||
+                    (isCijCoder(coderModel) ? "5 high International" : "Arial")
+                  }
+                  onChange={(e) => handleFontOrStyleChange(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                >
+                  {isCijCoder(coderModel)
+                    ? CIJ_FONTS.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))
+                    : (() => {
+                        const currentFace = tf.fontFace;
+                        const fontsToRender =
+                          currentFace && !systemFonts.includes(currentFace)
+                            ? [currentFace, ...systemFonts]
+                            : systemFonts;
+                        return fontsToRender.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ));
+                      })()}
+                </select>
+
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                  <input
+                    type="checkbox"
+                    disabled={isCijCoder(coderModel)}
+                    checked={!isCijCoder(coderModel) && !!tf.bold}
+                    onChange={(e) =>
+                      handleFontOrStyleChange(
+                        undefined,
+                        undefined,
+                        e.target.checked,
+                      )
+                    }
+                    className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span>Bold</span>
+                </label>
+              </div>
+
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font size
+                </span>
+                {isCijCoder(coderModel) ? (
+                  <input
+                    type="text"
+                    disabled
+                    value={
+                      tf.fontSizeDots || getCijFontByName(tf.fontFace).dots
+                    }
+                    className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-slate-700 cursor-not-allowed text-[12px] h-[30px]"
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="144"
+                    value={tf.fontSizePt || tf.pitch || 11}
+                    onChange={(e) => {
+                      const pt = parseFloat(e.target.value) || 1;
+                      handleFontOrStyleChange(undefined, pt);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Regular Text Specific Settings (non-Time, non-Date) */}
+        {isTextField && !isTime && !isDate && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
@@ -192,8 +1077,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[12px] text-slate-600 block">Nội dung hiển thị</span>
-                {(field as TextField).textCategory === 'Merge Field' && (
+                <span className="text-[12px] text-slate-600 block">
+                  Nội dung hiển thị
+                </span>
+                {(field as TextField).textCategory === "Merge Field" && (
                   <button
                     onClick={onOpenModal}
                     className="text-[11px] text-blue-600 hover:underline font-medium"
@@ -204,17 +1091,26 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               </div>
               <input
                 type="text"
-                disabled={(field as TextField).textCategory === 'Merge Field'}
+                disabled={(field as TextField).textCategory === "Merge Field"}
                 value={(field as TextField).content}
-                onChange={e => {
-                  const newContent = e.target.value.replace(/[\r\n]+/g, ' ');
+                onChange={(e) => {
+                  const newContent = e.target.value.replace(/[\r\n]+/g, " ");
                   const isCij = isCijCoder(coderModel);
-                  const currentFont = (field as TextField).fontFace || (isCij ? '5 high International' : 'Arial');
+                  const currentFont =
+                    (field as TextField).fontFace ||
+                    (isCij ? "5 high International" : "Arial");
                   const currentPtOrDots = isCij
-                    ? ((field as TextField).fontSizeDots || 5)
-                    : ((field as TextField).fontSizePt || 11);
+                    ? (field as TextField).fontSizeDots || 5
+                    : (field as TextField).fontSizePt || 11;
                   const widthPct = (field as TextField).widthPercentage || 100;
-                  const bounds = calculateFieldTextBounds(newContent, currentFont, currentPtOrDots, isCij, !!(field as TextField).bold, widthPct);
+                  const bounds = calculateFieldTextBounds(
+                    newContent,
+                    currentFont,
+                    currentPtOrDots,
+                    isCij,
+                    !!(field as TextField).bold,
+                    widthPct,
+                  );
 
                   onChange({
                     ...field,
@@ -222,61 +1118,74 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     defaultText: newContent,
                     widthMm: bounds.widthMm,
                     heightMm: bounds.heightMm,
-                    ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                    ...(isCij ? { fontSizeDots: bounds.dots } : {}),
                   } as TextField);
                 }}
                 className={`w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] focus:outline-none ${
-                  (field as TextField).textCategory === 'Merge Field'
-                    ? 'bg-slate-100 text-slate-600 cursor-not-allowed'
-                    : 'bg-white text-slate-800'
+                  (field as TextField).textCategory === "Merge Field"
+                    ? "bg-slate-100 text-slate-600 cursor-not-allowed"
+                    : "bg-white text-slate-800"
                 }`}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2 items-start">
               <div>
-                <span className="text-[12px] text-slate-600 block mb-1 font-medium">Font</span>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font
+                </span>
                 <select
-                  value={(field as TextField).fontFace || (isCijCoder(coderModel) ? '5 high International' : 'Arial')}
-                  onChange={e => {
+                  value={
+                    (field as TextField).fontFace ||
+                    (isCijCoder(coderModel) ? "5 high International" : "Arial")
+                  }
+                  onChange={(e) => {
                     const val = e.target.value;
                     const isCij = isCijCoder(coderModel);
-                    const currentContent = (field as TextField).content || 'DefaultText';
+                    const currentContent =
+                      (field as TextField).content || "DefaultText";
                     const currentPtOrDots = isCij
-                      ? ((field as TextField).fontSizeDots || 5)
-                      : ((field as TextField).fontSizePt || 11);
-                    const widthPct = (field as TextField).widthPercentage || 100;
-                    const bounds = calculateFieldTextBounds(currentContent, val, currentPtOrDots, isCij, !!(field as TextField).bold, widthPct);
+                      ? (field as TextField).fontSizeDots || 5
+                      : (field as TextField).fontSizePt || 11;
+                    const widthPct =
+                      (field as TextField).widthPercentage || 100;
+                    const bounds = calculateFieldTextBounds(
+                      currentContent,
+                      val,
+                      currentPtOrDots,
+                      isCij,
+                      !!(field as TextField).bold,
+                      widthPct,
+                    );
 
                     onChange({
                       ...field,
                       fontFace: val,
                       widthMm: bounds.widthMm,
                       heightMm: bounds.heightMm,
-                      ...(isCij ? { fontSizeDots: bounds.dots } : {})
+                      ...(isCij ? { fontSizeDots: bounds.dots } : {}),
                     } as TextField);
                   }}
                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
                 >
-                  {isCijCoder(coderModel) ? (
-                    CIJ_FONTS.map(f => (
-                      <option key={f.name} value={f.name}>
-                        {f.name}
-                      </option>
-                    ))
-                  ) : (
-                    (() => {
-                      const currentFace = (field as TextField).fontFace;
-                      const fontsToRender = currentFace && !systemFonts.includes(currentFace)
-                        ? [currentFace, ...systemFonts]
-                        : systemFonts;
-                      return fontsToRender.map(f => (
-                        <option key={f} value={f}>
-                          {f}
+                  {isCijCoder(coderModel)
+                    ? CIJ_FONTS.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
                         </option>
-                      ));
-                    })()
-                  )}
+                      ))
+                    : (() => {
+                        const currentFace = (field as TextField).fontFace;
+                        const fontsToRender =
+                          currentFace && !systemFonts.includes(currentFace)
+                            ? [currentFace, ...systemFonts]
+                            : systemFonts;
+                        return fontsToRender.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ));
+                      })()}
                 </select>
 
                 {/* Checkbox Bold nằm ở dưới phần chọn font */}
@@ -284,18 +1193,26 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                   <input
                     type="checkbox"
                     checked={!!(field as TextField).bold}
-                    onChange={e => {
+                    onChange={(e) => {
                       const newBold = e.target.checked;
                       const isCij = isCijCoder(coderModel);
-                      const currentContent = (field as TextField).content || 'DefaultText';
-                      const currentFont = (field as TextField).fontFace || 'Arial';
+                      const currentContent =
+                        (field as TextField).content || "DefaultText";
+                      const currentFont =
+                        (field as TextField).fontFace || "Arial";
                       const currentPt = (field as TextField).fontSizePt || 11;
-                      const bounds = calculateFieldTextBounds(currentContent, currentFont, currentPt, isCij, newBold);
+                      const bounds = calculateFieldTextBounds(
+                        currentContent,
+                        currentFont,
+                        currentPt,
+                        isCij,
+                        newBold,
+                      );
                       onChange({
                         ...field,
                         bold: newBold,
                         widthMm: bounds.widthMm,
-                        heightMm: bounds.heightMm
+                        heightMm: bounds.heightMm,
                       } as TextField);
                     }}
                     className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
@@ -305,7 +1222,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               </div>
 
               <div>
-                <span className="text-[12px] text-slate-600 block mb-1 font-medium">Font size</span>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font size
+                </span>
                 {isCijCoder(coderModel) ? (
                   <input
                     type="text"
@@ -322,18 +1241,30 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     step="1"
                     min="1"
                     max="144"
-                    value={(field as TextField).fontSizePt || (field as TextField).pitch || 11}
-                    onChange={e => {
+                    value={
+                      (field as TextField).fontSizePt ||
+                      (field as TextField).pitch ||
+                      11
+                    }
+                    onChange={(e) => {
                       const pt = parseFloat(e.target.value) || 1;
-                      const currentContent = (field as TextField).content || 'DefaultText';
-                      const currentFont = (field as TextField).fontFace || 'Arial';
-                      const bounds = calculateFieldTextBounds(currentContent, currentFont, pt, false, !!(field as TextField).bold);
+                      const currentContent =
+                        (field as TextField).content || "DefaultText";
+                      const currentFont =
+                        (field as TextField).fontFace || "Arial";
+                      const bounds = calculateFieldTextBounds(
+                        currentContent,
+                        currentFont,
+                        pt,
+                        false,
+                        !!(field as TextField).bold,
+                      );
                       onChange({
                         ...field,
                         fontSizePt: pt,
                         pitch: pt,
                         widthMm: bounds.widthMm,
-                        heightMm: bounds.heightMm
+                        heightMm: bounds.heightMm,
                       } as TextField);
                     }}
                     className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
@@ -342,87 +1273,45 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               </div>
             </div>
 
-            {/* Variable Expiry / Clock / Counter Config */}
-            {(field as TextField).variableConfig && (
-              <div className="p-3 bg-blue-50/80 rounded-md border border-blue-200 space-y-2">
-                <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block">
-                  Cấu Hình Biến Động ({(field as TextField).variableConfig?.source})
-                </span>
-
-                {(field as TextField).variableConfig?.source === 'EXPIRY' && (
-                  <div>
-                    <span className="text-[12px] text-slate-700 block mb-1">
-                      Số ngày bù Hạn dùng (Offset Days)
-                    </span>
-                    <div className="flex gap-1.5 items-center">
-                      <input
-                        type="number"
-                        value={(field as TextField).variableConfig?.offsetDays || 0}
-                        onChange={e => {
-                          const days = parseInt(e.target.value) || 0;
-                          const tf = field as TextField;
-                          onChange({
-                            ...tf,
-                            content: `{EXPIRY:+${days}d}`,
-                            variableConfig: {
-                              ...tf.variableConfig!,
-                              offsetDays: days
-                            }
-                          });
-                        }}
-                        className="w-20 bg-white border border-blue-300 rounded px-2 py-1 font-mono font-bold text-blue-900 focus:outline-none text-[13px]"
-                      />
-                      <div className="flex gap-1 text-[11px]">
-                        {[30, 90, 180, 365].map(d => (
-                          <button
-                            key={d}
-                            onClick={() => {
-                              const tf = field as TextField;
-                              onChange({
-                                ...tf,
-                                content: `{EXPIRY:+${d}d}`,
-                                variableConfig: {
-                                  ...tf.variableConfig!,
-                                  offsetDays: d
-                                }
-                              });
-                            }}
-                            className="px-1.5 py-0.5 bg-white border border-blue-200 rounded text-blue-700 hover:bg-blue-100 font-medium"
-                          >
-                            +{d}d
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
 
         {/* Barcode Specific Settings */}
-        {field.type === 'BARCODE' && (
+        {field.type === "BARCODE" && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
               Thuộc Tính Mã Vạch
             </label>
 
             <div>
-              <span className="text-[12px] text-slate-600 block mb-1">Dữ liệu mã vạch</span>
+              <span className="text-[12px] text-slate-600 block mb-1">
+                Dữ liệu mã vạch
+              </span>
               <input
                 type="text"
                 value={(field as BarcodeField).dataContent}
-                onChange={e => onChange({ ...field, dataContent: e.target.value } as BarcodeField)}
+                onChange={(e) =>
+                  onChange({
+                    ...field,
+                    dataContent: e.target.value,
+                  } as BarcodeField)
+                }
                 className="w-full bg-white border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none"
               />
             </div>
 
             <div>
-              <span className="text-[12px] text-slate-600 block mb-1">Chuẩn mã vạch</span>
+              <span className="text-[12px] text-slate-600 block mb-1">
+                Chuẩn mã vạch
+              </span>
               <select
                 value={(field as BarcodeField).symbology}
-                onChange={e => onChange({ ...field, symbology: e.target.value as any } as BarcodeField)}
+                onChange={(e) =>
+                  onChange({
+                    ...field,
+                    symbology: e.target.value as any,
+                  } as BarcodeField)
+                }
                 className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
               >
                 <option value="Code128">Code 128 (GS1)</option>
@@ -437,14 +1326,16 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <span className="text-[13px] text-slate-700 font-medium">Chữ người đọc (Human Readable)</span>
+              <span className="text-[13px] text-slate-700 font-medium">
+                Chữ người đọc (Human Readable)
+              </span>
               <input
                 type="checkbox"
                 checked={(field as BarcodeField).humanReadable}
-                onChange={e =>
+                onChange={(e) =>
                   onChange({
                     ...field,
-                    humanReadable: e.target.checked
+                    humanReadable: e.target.checked,
                   } as BarcodeField)
                 }
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
@@ -453,6 +1344,85 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </div>
         )}
       </div>
+
+      {/* Advanced Time Builder Modal */}
+      {isTime && (
+        <AdvancedTimeBuilderModal
+          isOpen={isAdvancedTimeOpen}
+          initialTokens={tf.timeConfig?.selectedTokens}
+          initialFormat={
+            tf.timeConfig?.customFormat ||
+            tf.timeConfig?.format ||
+            "HH:mm"
+          }
+          initialSeparator={
+            tf.timeConfig?.separator || "Colon(:)"
+          }
+          onClose={() => setIsAdvancedTimeOpen(false)}
+          onApply={(tokens, customFormat) => {
+            updateTimeFieldConfig(
+              "User Defined",
+              currentSeparator,
+              true,
+              tokens,
+              customFormat,
+            );
+            setIsAdvancedTimeOpen(false);
+          }}
+        />
+      )}
+
+      {/* Advanced Date Builder Modal */}
+      {isDate && (
+        <AdvancedDateBuilderModal
+          isOpen={isAdvancedDateOpen}
+          initialTokens={tf.dateConfig?.selectedTokens}
+          initialFormat={
+            tf.dateConfig?.customFormat ||
+            tf.dateConfig?.format ||
+            "dd MM yyyy"
+          }
+          initialSeparator={
+            tf.dateConfig?.separator || "Space( )"
+          }
+          isAdvanced={tf.dateConfig?.isAdvanced}
+          onClose={() => setIsAdvancedDateOpen(false)}
+          onApply={(tokens, customFormat) => {
+            updateDateFieldConfig(
+              "User Defined",
+              currentDateSeparator,
+              currentDateType,
+              currentDateCalc,
+              true,
+              tokens,
+              customFormat,
+            );
+            setIsAdvancedDateOpen(false);
+          }}
+        />
+      )}
+
+      {/* Date Calculation Manager Modal */}
+      {isDate && (
+        <DateCalculationManagerModal
+          isOpen={isCalcManagerOpen}
+          currentCalculation={currentDateCalc}
+          customCalculations={customCalculations}
+          onClose={() => setIsCalcManagerOpen(false)}
+          onApply={(selectedTmpl, _allTemplates, newCustom) => {
+            onUpdateCustomCalculations?.(newCustom);
+            const chosenName = selectedTmpl.name || selectedTmpl.label;
+            updateDateFieldConfig(
+              currentDateFormat,
+              currentDateSeparator,
+              "Calculated Date",
+              chosenName,
+              isDateAdvanced,
+            );
+          }}
+          onSaveCustomCalculations={onUpdateCustomCalculations}
+        />
+      )}
     </aside>
   );
 };

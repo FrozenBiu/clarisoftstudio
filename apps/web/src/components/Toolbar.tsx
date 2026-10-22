@@ -3,6 +3,8 @@ import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/c
 import { isCijCoder } from '../lib/coderProfiles';
 import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
 import { generateNextFieldName } from '../lib/fieldUtils';
+import { formatTime } from '../lib/timeFormatter';
+import { formatDate } from '../lib/dateFormatter';
 import { toast } from 'sonner';
 
 interface ToolbarProps {
@@ -85,18 +87,29 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addTime = () => {
     guardAdd(() => {
-      const content = '{TIME}';
+      const format = 'HH:mm';
+      const separator = 'Colon(:)';
+      const content = formatTime(new Date(), format, separator);
       const params = createTextParams(content);
       const f: TextField = {
         id: `TIME_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
+        fieldType: 'time',
         rotation: 0,
         content,
+        defaultText: content,
         ...params,
         variableConfig: {
           source: 'CLOCK',
-          formatString: 'HH:NN:SS'
+          formatString: format
+        },
+        timeConfig: {
+          format,
+          separator,
+          timeToUse: 'Coder Time',
+          timeType: 'Current Time',
+          language: 'English'
         }
       };
       onAddField(f);
@@ -105,18 +118,36 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addDate = () => {
     guardAdd(() => {
-      const content = '18/10/2026';
+      const format = 'dd MM yyyy';
+      const separator = 'Space( )';
+      const content = formatDate(new Date(), format, separator);
       const params = createTextParams(content);
       const f: TextField = {
         id: `DATE_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
+        fieldType: 'date',
         rotation: 0,
         content,
+        defaultText: content,
         ...params,
         variableConfig: {
           source: 'CLOCK',
-          formatString: 'DD/MM/YYYY'
+          formatString: format
+        },
+        dateConfig: {
+          format,
+          separator,
+          dateToUse: 'Coder Date',
+          dateType: 'Current Date',
+          language: 'English',
+          userEntered: {
+            offsetUnits: 'Disabled',
+            minOffset: 0,
+            maxOffset: 0,
+            promptMessage: '',
+            promptValue: 'Default Value'
+          }
         }
       };
       onAddField(f);

@@ -1,6 +1,13 @@
-import React from 'react';
-import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
-import { FieldItemProps } from '../../types/canvas';
+import React, { useState, useEffect } from "react";
+import {
+  CiffField,
+  TextField,
+  BarcodeField,
+  GraphicField,
+} from "@claritysoft/ciff-engine";
+import { FieldItemProps } from "../../types/canvas";
+import { isTimeField, formatTime } from "../../lib/timeFormatter";
+import { isDateField, formatDate, getOffsetDaysForDateConfig } from "../../lib/dateFormatter";
 
 export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   field,
@@ -11,10 +18,22 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   mmToPx,
   isCij,
   barcodeImage,
+  customCalculations,
   onSelect,
   onDoubleClick,
-  onStartDrag
+  onStartDrag,
 }) => {
+  const isDate = isDateField(field);
+  const isTime = !isDate && isTimeField(field);
+  const [, setTick] = useState<number>(0);
+
+  useEffect(() => {
+    if (!isTime) return;
+    const interval = setInterval(() => {
+      setTick(t => t + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isTime]);
   const left = field.xMm * mmToPx * zoom;
   const top = field.yMm * mmToPx * zoom;
   const width = field.widthMm * mmToPx * zoom;
@@ -32,24 +51,24 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   const isNonPrinted = !!field.nonPrinted;
 
   const textColorClass = isOutOfBounds
-    ? 'text-[#dc2626]'
+    ? "text-[#dc2626]"
     : isNonPrinted
-    ? 'text-[#60a5fa]'
-    : field.inverse
-    ? 'text-white'
-    : 'text-slate-900';
+      ? "text-[#60a5fa]"
+      : field.inverse
+        ? "text-white"
+        : "text-slate-900";
 
   const outlineClass = isOutOfBounds
     ? isSelected
-      ? 'outline outline-1 outline-red-600 outline-dashed z-20'
-      : 'outline outline-1 outline-red-500/80 outline-dashed'
+      ? "outline outline-1 outline-red-600 outline-dashed z-20"
+      : ""
     : isSelected
-    ? 'outline outline-1 outline-blue-600 outline-dashed z-20'
-    : isNonPrinted
-    ? 'outline outline-1 outline-blue-400/60 outline-dotted'
-    : 'hover:outline hover:outline-1 hover:outline-slate-400';
+      ? "outline outline-1 outline-blue-600 outline-dashed z-20"
+      : isNonPrinted
+        ? "outline outline-1 outline-slate-400 outline-dashed hover:outline-blue-500"
+        : "hover:outline hover:outline-1 hover:outline-slate-400";
 
-  let rotationTransform = 'none';
+  let rotationTransform = "none";
   if (field.rotation === 90) {
     rotationTransform = `translate(${height}px, 0px) rotate(90deg)`;
   } else if (field.rotation === 180) {
@@ -88,10 +107,10 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
         width: `${width}px`,
         height: `${height}px`,
         transform: rotationTransform,
-        transformOrigin: 'top left'
+        transformOrigin: "top left",
       }}
       className={`absolute cursor-move select-none ${
-        field.inverse ? 'bg-slate-900 p-0.5' : ''
+        field.inverse ? "bg-slate-900 p-0.5" : ""
       } ${textColorClass} ${outlineClass}`}
     >
       {/* Selection Handles (Solid blue for primary reference field, hollow for secondary fields) */}
@@ -99,31 +118,39 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
         <>
           <div
             className={`absolute -top-1 -left-1 w-2 h-2 ${
-              isPrimary ? 'bg-blue-600 border border-white' : 'bg-white border-2 border-blue-600'
+              isPrimary
+                ? "bg-blue-600 border border-white"
+                : "bg-white border-2 border-blue-600"
             } pointer-events-none z-30`}
           />
           <div
             className={`absolute -top-1 -right-1 w-2 h-2 ${
-              isPrimary ? 'bg-blue-600 border border-white' : 'bg-white border-2 border-blue-600'
+              isPrimary
+                ? "bg-blue-600 border border-white"
+                : "bg-white border-2 border-blue-600"
             } pointer-events-none z-30`}
           />
           <div
             className={`absolute -bottom-1 -left-1 w-2 h-2 ${
-              isPrimary ? 'bg-blue-600 border border-white' : 'bg-white border-2 border-blue-600'
+              isPrimary
+                ? "bg-blue-600 border border-white"
+                : "bg-white border-2 border-blue-600"
             } pointer-events-none z-30`}
           />
           <div
             className={`absolute -bottom-1 -right-1 w-2 h-2 ${
-              isPrimary ? 'bg-blue-600 border border-white' : 'bg-white border-2 border-blue-600'
+              isPrimary
+                ? "bg-blue-600 border border-white"
+                : "bg-white border-2 border-blue-600"
             } pointer-events-none z-30`}
           />
         </>
       )}
 
-      {field.type === 'BARCODE' ? (
+      {field.type === "BARCODE" ? (
         <div
           className={`w-full h-full flex flex-col items-center justify-center p-0.5 ${
-            isOutOfBounds ? 'border border-red-500' : ''
+            isOutOfBounds ? "border border-red-500" : ""
           }`}
         >
           {barcodeImage ? (
@@ -131,54 +158,97 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
               src={barcodeImage}
               alt={field.name}
               className={`w-full h-full object-contain pointer-events-none ${
-                isOutOfBounds ? 'sepia hue-rotate-[-50deg] saturate-[300%]' : ''
+                isOutOfBounds ? "sepia hue-rotate-[-50deg] saturate-[300%]" : ""
               }`}
             />
           ) : (
             <div
               className={`w-full h-full ${
-                isOutOfBounds ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-800'
+                isOutOfBounds
+                  ? "bg-red-50 text-red-600"
+                  : "bg-slate-100 text-slate-800"
               } flex items-center justify-center text-[12px] font-mono`}
             >
               {(field as BarcodeField).dataContent}
             </div>
           )}
         </div>
-      ) : field.type === 'GRAPHIC' ? (
+      ) : field.type === "GRAPHIC" ? (
         <div className="w-full h-full">
-          {(field as GraphicField).shape === 'LINE' ? (
+          {(field as GraphicField).shape === "LINE" ? (
             <div
-              className={`w-full ${isOutOfBounds ? 'bg-red-600' : 'bg-slate-900'}`}
-              style={{ height: `${(field as GraphicField).lineWidthDots || 2}px` }}
+              className={`w-full ${isOutOfBounds ? "bg-red-600" : "bg-slate-900"}`}
+              style={{
+                height: `${(field as GraphicField).lineWidthDots || 2}px`,
+              }}
             />
           ) : (
             <div
-              className={`w-full h-full ${isOutOfBounds ? 'border-red-600' : 'border-slate-900'}`}
-              style={{ borderWidth: `${(field as GraphicField).lineWidthDots || 2}px` }}
+              className={`w-full h-full ${isOutOfBounds ? "border-red-600" : "border-slate-900"}`}
+              style={{
+                borderWidth: `${(field as GraphicField).lineWidthDots || 2}px`,
+              }}
             />
           )}
         </div>
       ) : (
-        <div
-          style={{
-            fontFamily: isCij
-              ? "'Courier New', Courier, monospace"
-              : tf.fontFace || 'Arial, sans-serif',
-            fontSize: `${finalFontSize}px`,
-            fontWeight: isCij ? 'bold' : tf.bold ? 'bold' : 'normal',
-            fontStyle: tf.italic ? 'italic' : 'normal',
-            lineHeight: 1,
-            letterSpacing: isCij ? '0.04em' : 'normal',
-            display: 'flex',
-            alignItems: 'center',
-            transform: (tf.widthPercentage && tf.widthPercentage !== 100) ? `scaleX(${tf.widthPercentage / 100})` : undefined,
-            transformOrigin: 'left center',
-            color: isOutOfBounds ? '#dc2626' : isNonPrinted ? '#60a5fa' : undefined
-          }}
-          className="w-full h-full overflow-hidden whitespace-nowrap select-none"
-        >
-          {tf.content}
-        </div>
+        (() => {
+          const displayContent =
+            isTime && tf.timeConfig
+              ? formatTime(
+                  new Date(),
+                  tf.timeConfig.format || "HH:mm",
+                  tf.timeConfig.separator || "Colon(:)",
+                  tf.timeConfig.customFormat,
+                  tf.timeConfig.isAdvanced ? tf.timeConfig.selectedTokens : undefined
+                )
+              : isDate && tf.dateConfig
+                ? (tf.dateConfig.dateType === 'User Entered Date' && tf.content
+                    ? tf.content
+                    : formatDate(
+                        new Date(),
+                        tf.dateConfig.format || "dd MM yyyy",
+                        tf.dateConfig.separator || "Space( )",
+                        tf.dateConfig.customFormat,
+                        getOffsetDaysForDateConfig(tf.dateConfig, customCalculations),
+                        tf.dateConfig.isAdvanced ? tf.dateConfig.selectedTokens : undefined
+                      ))
+                : tf.content;
+
+          return (
+            <div
+              style={{
+                fontFamily: isCij
+                  ? "'Courier New', Courier, monospace"
+                  : tf.fontFace || "Arial, sans-serif",
+                fontSize: `${finalFontSize}px`,
+                fontWeight: isCij ? "bold" : tf.bold ? "bold" : "normal",
+                fontStyle: tf.italic ? "italic" : "normal",
+                lineHeight: 1,
+                letterSpacing: tf.doubleSpaced
+                  ? "0.3em"
+                  : isCij
+                    ? "0.04em"
+                    : "normal",
+                display: "flex",
+                alignItems: "center",
+                transform:
+                  tf.widthPercentage && tf.widthPercentage !== 100
+                    ? `scaleX(${tf.widthPercentage / 100})`
+                    : undefined,
+                transformOrigin: "left center",
+                color: isOutOfBounds
+                  ? "#dc2626"
+                  : isNonPrinted
+                    ? "#868F8A"
+                    : undefined,
+              }}
+              className="w-full h-full overflow-visible whitespace-nowrap select-none"
+            >
+              {displayContent}
+            </div>
+          );
+        })()
       )}
     </div>
   );

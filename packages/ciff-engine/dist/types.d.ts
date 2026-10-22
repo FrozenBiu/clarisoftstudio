@@ -29,8 +29,53 @@ export interface UserEnteredConfig {
 export interface MergeFieldConfig {
     sourceFieldIds: string[];
 }
+export type TimeSeparatorType = 'Colon(:)' | 'None' | 'Space( )' | 'Full Stop(.)' | 'Comma(,)' | 'Dash(-)' | 'Back Slash(\\)' | 'Slash(/)';
+export interface TimeFieldConfig {
+    format: string;
+    separator: TimeSeparatorType;
+    timeToUse?: 'Coder Time' | 'PC Time';
+    timeType?: string;
+    language?: string;
+    calculationToUse?: string;
+    isAdvanced?: boolean;
+    customFormat?: string;
+    selectedTokens?: string[];
+}
+export type DateSeparatorType = 'Space( )' | 'Slash(/)' | 'Dash(-)' | 'Full Stop(.)' | 'Colon(:)' | 'Comma(,)' | 'None' | 'Back Slash(\\)';
+export type DateFieldType = 'Current Date' | 'User Entered Date' | 'Calculated Date';
+export type DateOffsetUnit = 'Disabled' | 'Days' | 'Weeks' | 'Months' | 'Years';
+export type DateCalculationUnit = 'Days' | 'Weeks' | 'Months' | 'Years';
+export interface DateCalculationTemplate {
+    id: string;
+    name: string;
+    label: string;
+    referenceDate?: string;
+    offsetValue: number;
+    offsetUnit: DateCalculationUnit;
+    daysOffset: number;
+    description?: string;
+}
+export interface DateFieldConfig {
+    format: string;
+    separator: DateSeparatorType;
+    dateToUse?: 'Coder Date' | 'PC Date';
+    dateType: DateFieldType;
+    language?: string;
+    calculationToUse?: string;
+    isAdvanced?: boolean;
+    customFormat?: string;
+    selectedTokens?: string[];
+    userEntered?: {
+        offsetUnits?: DateOffsetUnit;
+        minOffset?: number;
+        maxOffset?: number;
+        promptMessage?: string;
+        promptValue?: PromptValueType;
+    };
+}
 export interface TextField extends BaseField {
     type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
+    fieldType?: 'text' | 'time' | 'date' | 'counter';
     textCategory?: TextCategoryType;
     fontFace: string;
     fontSizeDots: number;
@@ -38,11 +83,14 @@ export interface TextField extends BaseField {
     pitch?: number;
     bold?: boolean;
     italic?: boolean;
+    doubleSpaced?: boolean;
     content: string;
     defaultText?: string;
     widthPercentage?: number;
     userEnteredConfig?: UserEnteredConfig;
     mergeConfig?: MergeFieldConfig;
+    timeConfig?: TimeFieldConfig;
+    dateConfig?: DateFieldConfig;
     variableConfig?: {
         source: VariableSource;
         formatString?: string;
@@ -96,6 +144,7 @@ export interface CiffDocument {
         description: string;
         useByOffsetDays?: number;
         sellByOffsetDays?: number;
+        dateCalculations?: DateCalculationTemplate[];
     };
     fields: CiffField[];
 }

@@ -412,6 +412,20 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     updateField({ ...target, rotation: nextRotation });
   },
 
+  setDateCalculations: (templates: import('../lib/dateFormatter').DateCalculationTemplate[]) => {
+    const { document: doc } = get();
+    if (!doc) return;
+    set({
+      document: {
+        ...doc,
+        jobMetadata: {
+          ...doc.jobMetadata,
+          dateCalculations: templates
+        }
+      }
+    });
+  },
+
   selectCoderConfirm: (coder: CoderProfile, width: number, height: number) => {
     const { document: doc } = get();
     const fullModelName = coder.mode ? `${coder.model} - ${coder.mode}` : coder.model;
@@ -433,7 +447,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         },
         jobMetadata: {
           jobCode: 'UNTITLED',
-          description: 'New Message'
+          description: 'New Message',
+          dateCalculations: []
         },
         fields: []
       };

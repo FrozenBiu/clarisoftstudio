@@ -1,7 +1,7 @@
 import { CiffDocument } from './types';
 /**
  * Serializer & Parser chuẩn cho định dạng Videojet CLARiSOFT CIFF
- * Hỗ trợ 100% cấu trúc file gốc sinh bởi phần mềm CLARiSOFT (Version 23 / UTF-16)
+ * Hỗ trợ 100% cấu trúc file gốc sinh bởi phần mềm CLARiSOFT (Version 23/24 / UTF-16)
  * cũng như các bản tin xuất từ studio.
  */
 export declare class CiffSerializer {

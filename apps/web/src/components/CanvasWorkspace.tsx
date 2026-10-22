@@ -288,6 +288,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
                     mmToPx={MM_TO_PX}
                     isCij={isCij}
                     barcodeImage={barcodeImages[field.id]}
+                    customCalculations={doc.jobMetadata.dateCalculations || []}
                     onSelect={(id, isMulti) => {
                       if (isMulti && onToggleSelectField) {
                         onToggleSelectField(id);

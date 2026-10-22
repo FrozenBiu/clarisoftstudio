@@ -51,8 +51,77 @@ export interface MergeFieldConfig {
   sourceFieldIds: string[];
 }
 
+export type TimeSeparatorType =
+  | 'Colon(:)'
+  | 'None'
+  | 'Space( )'
+  | 'Full Stop(.)'
+  | 'Comma(,)'
+  | 'Dash(-)'
+  | 'Back Slash(\\)'
+  | 'Slash(/)';
+
+export interface TimeFieldConfig {
+  format: string; // e.g. "HH:mm", "HH:mm:ss", "MinuteOfDay", etc.
+  separator: TimeSeparatorType; // e.g. "Colon(:)"
+  timeToUse?: 'Coder Time' | 'PC Time';
+  timeType?: string; // 'Current Time'
+  language?: string; // 'English'
+  calculationToUse?: string;
+  isAdvanced?: boolean;
+  customFormat?: string;
+  selectedTokens?: string[];
+}
+
+export type DateSeparatorType =
+  | 'Space( )'
+  | 'Slash(/)'
+  | 'Dash(-)'
+  | 'Full Stop(.)'
+  | 'Colon(:)'
+  | 'Comma(,)'
+  | 'None'
+  | 'Back Slash(\\)';
+
+export type DateFieldType = 'Current Date' | 'User Entered Date' | 'Calculated Date';
+
+export type DateOffsetUnit = 'Disabled' | 'Days' | 'Weeks' | 'Months' | 'Years';
+
+export type DateCalculationUnit = 'Days' | 'Weeks' | 'Months' | 'Years';
+
+export interface DateCalculationTemplate {
+  id: string;
+  name: string;
+  label: string;
+  referenceDate?: string;
+  offsetValue: number;
+  offsetUnit: DateCalculationUnit;
+  daysOffset: number;
+  description?: string;
+}
+
+export interface DateFieldConfig {
+  format: string; // e.g. "dd MM yyyy", "dd/MM/yyyy", "dd-MM-yyyy", "User Defined", etc.
+  separator: DateSeparatorType; // e.g. "Space( )", "Slash(/)"
+  dateToUse?: 'Coder Date' | 'PC Date'; // Mặc định 'Coder Date'
+  dateType: DateFieldType;
+  language?: string; // 'English'
+  calculationToUse?: string;
+  isAdvanced?: boolean;
+  customFormat?: string;
+  selectedTokens?: string[];
+  userEntered?: {
+    offsetUnits?: DateOffsetUnit;
+    minOffset?: number;
+    maxOffset?: number;
+    promptMessage?: string;
+    promptValue?: PromptValueType;
+  };
+}
+
 export interface TextField extends BaseField {
   type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
+  fieldType?: 'text' | 'time' | 'date' | 'counter';
   textCategory?: TextCategoryType;
   fontFace: string; // e.g. "Arial", "Courier", "Swiss 721"
   fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm cho CIJ)
@@ -60,11 +129,14 @@ export interface TextField extends BaseField {
   pitch?: number; // Pitch font trong ClariSoft (tương đương fontSizePt, ví dụ: 11)
   bold?: boolean;
   italic?: boolean;
+  doubleSpaced?: boolean;
   content: string; // Nội dung tĩnh hoặc chuỗi định dạng
   defaultText?: string;
   widthPercentage?: number; // Tỷ lệ phóng to chiều rộng (%) (Mặc định 100)
   userEnteredConfig?: UserEnteredConfig;
   mergeConfig?: MergeFieldConfig;
+  timeConfig?: TimeFieldConfig;
+  dateConfig?: DateFieldConfig;
   variableConfig?: {
     source: VariableSource;
     formatString?: string; // e.g. "DD/MM/YYYY" hoặc "HH:NN:SS" hoặc "JJJ"
@@ -122,6 +194,7 @@ export interface CiffDocument {
     description: string;
     useByOffsetDays?: number;
     sellByOffsetDays?: number;
+    dateCalculations?: DateCalculationTemplate[];
   };
   fields: CiffField[];
 }

@@ -28,6 +28,7 @@ export interface FieldItemProps {
   mmToPx: number;
   isCij: boolean;
   barcodeImage?: string;
+  customCalculations?: import('../lib/dateFormatter').DateCalculationTemplate[];
   onSelect: (id: string, isMulti?: boolean) => void;
   onDoubleClick: (field: CiffField) => void;
   onStartDrag: (field: CiffField, clientX: number, clientY: number) => void;
