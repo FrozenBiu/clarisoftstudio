@@ -1,5 +1,12 @@
 import React from 'react';
-import { CiffField, TextField, BarcodeField, GraphicField } from '@claritysoft/ciff-engine';
+import {
+  CiffField,
+  TextField,
+  BarcodeField,
+  GraphicField,
+  getDefaultCounterConfig,
+  formatCounterInitialValue
+} from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../lib/coderProfiles';
 import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
 import { generateNextFieldName } from '../lib/fieldUtils';
@@ -156,24 +163,28 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addCounter = () => {
     guardAdd(() => {
-      const content = '000001';
+      const counterConfig = getDefaultCounterConfig();
+      const content = formatCounterInitialValue(counterConfig); // '0000'
       const params = createTextParams(content);
       const f: TextField = {
         id: `CNT_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
         type: 'TEXT_VARIABLE',
+        fieldType: 'counter',
         rotation: 0,
         content,
+        defaultText: content,
         ...params,
+        counterConfig,
         variableConfig: {
           source: 'COUNTER',
           counterConfig: {
-            startVal: 1,
-            endVal: 999999,
+            startVal: 0,
+            endVal: 9999,
             stepSize: 1,
-            currVal: 1,
+            currVal: 0,
             padChar: '0',
-            padLength: 6,
+            padLength: 4,
             rollover: true
           }
         }

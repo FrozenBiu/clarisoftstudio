@@ -612,6 +612,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         },
         targetPrinter: {
           model: coder.model,
+          mode: coder.mode,
           dpi: coder.dpi,
           printheadWidthMm: width,
           printheadHeightMm: hasMultiSub ? 12.7 : height,
@@ -635,7 +636,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         future: [],
         isDirty: true
       });
-      toast.success(`Đã tạo bản tin mới cho máy in ${fullModelName} (${width}x${height}mm)`);
+      const modeLabel = coder.mode === 'Continuous' ? ' [In động]' : coder.mode === 'Intermittent' ? ' [In tĩnh]' : '';
+      toast.success(`Đã tạo bản tin mới cho máy in ${fullModelName}${modeLabel} (${width}x${height}mm)`);
     } else {
       // Chế độ 'change': Giữ nguyên toàn bộ fields và metadata
       let updatedSubImages: CiffSubImage[] | undefined = undefined;
@@ -665,7 +667,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
             designedFor: fullModelName
           },
           targetPrinter: {
+            ...doc.targetPrinter,
             model: coder.model,
+            mode: coder.mode,
             dpi: coder.dpi,
             printheadWidthMm: width,
             printheadHeightMm: hasMultiSub ? 12.7 : height,
@@ -678,7 +682,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         future: [],
         isDirty: true
       });
-      toast.success(`Đã đổi Coder sang: ${fullModelName} (${width}x${height}mm) - Nội dung được giữ nguyên`);
+      const modeLabel = coder.mode === 'Continuous' ? ' [In động]' : coder.mode === 'Intermittent' ? ' [In tĩnh]' : '';
+      toast.success(`Đã đổi Coder sang: ${fullModelName}${modeLabel} (${width}x${height}mm) - Nội dung được giữ nguyên`);
     }
   },
 

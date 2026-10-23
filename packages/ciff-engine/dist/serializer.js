@@ -1,5 +1,6 @@
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import { CiffConverter } from './converter';
+import { isCounterField, getDefaultCounterConfig, formatCounterInitialValue } from './counter-helper';
 function extractString(val) {
     if (val === undefined || val === null)
         return '';
@@ -162,9 +163,27 @@ export class CiffSerializer {
      * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CLARiSOFT CIFF
      */
     static serialize(doc) {
-        const designedFor = doc.header.designedFor || (doc.targetPrinter.model.includes('DataFlex')
-            ? `${doc.targetPrinter.model} - Continuous`
-            : doc.targetPrinter.model);
+        let designedFor = doc.header.designedFor;
+        const targetMode = doc.targetPrinter.mode;
+        if (!designedFor) {
+            if (doc.targetPrinter.model.includes('DataFlex')) {
+                designedFor = `${doc.targetPrinter.model} - ${targetMode || 'Continuous'}`;
+            }
+            else {
+                designedFor = doc.targetPrinter.model;
+            }
+        }
+        else if (doc.targetPrinter.model.includes('DataFlex') && targetMode) {
+            if (targetMode === 'Intermittent' && designedFor.includes('Continuous')) {
+                designedFor = designedFor.replace('Continuous', 'Intermittent');
+            }
+            else if (targetMode === 'Continuous' && designedFor.includes('Intermittent')) {
+                designedFor = designedFor.replace('Intermittent', 'Continuous');
+            }
+            else if (!designedFor.includes('Continuous') && !designedFor.includes('Intermittent')) {
+                designedFor = `${designedFor} - ${targetMode}`;
+            }
+        }
         const modelUpper = (doc.targetPrinter.model + ' ' + designedFor).toUpperCase();
         const isTij = modelUpper.includes('8510') || modelUpper.includes('8520') || modelUpper.includes('8610') || modelUpper.includes('TIJ');
         const isCij = modelUpper.includes('CIJ') || modelUpper.includes('VJ1') || modelUpper.includes('15') || modelUpper.includes('16') || modelUpper.includes('18');
@@ -258,16 +277,146 @@ export class CiffSerializer {
             if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
                 const tf = field;
                 const pitchVal = tf.fontSizePt || tf.pitch || Math.max(Math.round(tf.heightMm * 2.5), 11);
-                const isTime = tf.fieldType === 'time' || !!tf.timeConfig;
-                const isDate = tf.fieldType === 'date' || !!tf.dateConfig;
-                const isUserEnteredText = tf.textCategory === 'User Entered Text' || !!tf.userEnteredConfig;
+                const isCounter = isCounterField(tf);
+                const isTime = !isCounter && (tf.fieldType === 'time' || !!tf.timeConfig);
+                const isDate = !isCounter && (tf.fieldType === 'date' || !!tf.dateConfig);
+                const isUserEnteredText = !isCounter && !isTime && !isDate && (tf.textCategory === 'User Entered Text' || !!tf.userEnteredConfig);
                 let fldType = 'FixedText';
                 let dataObject = {
                     '@_Reference': '',
                     DataType: 0,
                     Default: { '__cdata': tf.content }
                 };
-                if (isTime) {
+                let isLoggedField = false;
+                if (isCounter) {
+                    fldType = 'CounterText';
+                    dataObject['@_Static'] = '0';
+                    dataObject.DataType = 4;
+                    const cfg = tf.counterConfig || getDefaultCounterConfig();
+                    if (cfg.encryption && cfg.encryption !== 'None') {
+                        dataObject.Encryption = cfg.encryption;
+                        isLoggedField = true;
+                    }
+                    const initialVal = formatCounterInitialValue(cfg) || tf.content || '0000';
+                    dataObject.Default = { '__cdata': initialVal };
+                    const counterTextNode = {};
+                    if (cfg.startValueMode === 'Last Value') {
+                        counterTextNode.ResetOnSel = 'ContinueWithCurrentVal';
+                    }
+                    else if (cfg.startValueMode === 'Prompt for Value') {
+                        counterTextNode.ResetOnSel = 'PromptForValue';
+                    }
+                    const subCntList = [];
+                    if (cfg.counterType === 'Numeric' || cfg.counterType === 'Global Numeric') {
+                        const num = cfg.numericPart;
+                        const subNode = {
+                            '@_Significance': '0'
+                        };
+                        if (cfg.counterType === 'Global Numeric' && cfg.globalCounterId && cfg.globalCounterId !== 'None') {
+                            subNode['@_Global'] = String(cfg.globalCounterId);
+                        }
+                        subNode.NoOfChars = num.digitsOrChars;
+                        if (!num.pad || num.padMode === 'No Padding') {
+                            subNode.LeadingChars = 0;
+                        }
+                        if (num.startVal && num.startVal !== '0') {
+                            subNode.StartVal = { '__cdata': String(num.startVal) };
+                        }
+                        if (num.endVal && num.endVal !== String(Math.pow(10, num.digitsOrChars) - 1)) {
+                            subNode.EndVal = { '__cdata': String(num.endVal) };
+                        }
+                        if (num.stepSize && num.stepSize > 1) {
+                            subNode.StepSize = num.stepSize;
+                        }
+                        subNode.ClrStCntType = '';
+                        subCntList.push(subNode);
+                    }
+                    else if (cfg.counterType === 'Alpha') {
+                        const alpha = cfg.alphaPart;
+                        const subNode = {
+                            '@_Significance': '0',
+                            '@_AlphaNum': '1',
+                            '@_LeadChar': alpha.pad ? (alpha.padChar || (alpha.caseAllowed === 'Lower Case' ? 'a' : 'A')) : ''
+                        };
+                        subNode.NoOfChars = alpha.digitsOrChars;
+                        if (!alpha.pad) {
+                            subNode.LeadingChars = 0;
+                        }
+                        if (alpha.startVal) {
+                            subNode.StartVal = { '__cdata': String(alpha.startVal) };
+                        }
+                        if (alpha.endVal) {
+                            subNode.EndVal = { '__cdata': String(alpha.endVal) };
+                        }
+                        if (alpha.stepSize && alpha.stepSize > 1) {
+                            subNode.StepSize = alpha.stepSize;
+                        }
+                        subNode.IncableChars = { '__cdata': alpha.caseAllowed === 'Lower Case' ? 'a-z' : 'A-Z' };
+                        subNode.ClrStCntType = '';
+                        subCntList.push(subNode);
+                    }
+                    else if (cfg.counterType === 'Alpha-Numeric' || cfg.counterType === 'Numeric-Alpha') {
+                        counterTextNode.Rollover = 0;
+                        isLoggedField = true;
+                        const alpha = cfg.alphaPart;
+                        const num = cfg.numericPart;
+                        const alphaNode = {
+                            '@_AlphaNum': '1',
+                            '@_LeadChar': alpha.pad ? (alpha.padChar || (alpha.caseAllowed === 'Lower Case' ? 'a' : 'A')) : '',
+                            NoOfChars: alpha.digitsOrChars,
+                            ClrStCntType: ''
+                        };
+                        if (!alpha.pad)
+                            alphaNode.LeadingChars = 0;
+                        if (alpha.startVal)
+                            alphaNode.StartVal = { '__cdata': String(alpha.startVal) };
+                        if (alpha.endVal)
+                            alphaNode.EndVal = { '__cdata': String(alpha.endVal) };
+                        if (alpha.stepSize && alpha.stepSize > 1)
+                            alphaNode.StepSize = alpha.stepSize;
+                        alphaNode.IncableChars = { '__cdata': alpha.caseAllowed === 'Lower Case' ? 'a-z' : 'A-Z' };
+                        const numNode = {
+                            NoOfChars: num.digitsOrChars,
+                            ClrStCntType: ''
+                        };
+                        if (!num.pad || num.padMode === 'No Padding')
+                            numNode.LeadingChars = 0;
+                        if (num.startVal && num.startVal !== '0')
+                            numNode.StartVal = { '__cdata': String(num.startVal) };
+                        if (num.endVal)
+                            numNode.EndVal = { '__cdata': String(num.endVal) };
+                        if (num.stepSize && num.stepSize > 1)
+                            numNode.StepSize = num.stepSize;
+                        if (cfg.counterType === 'Alpha-Numeric') {
+                            if (cfg.incrementAlphaBeforeNumeric) {
+                                alphaNode['@_Significance'] = '0';
+                                numNode['@_Significance'] = '1';
+                                subCntList.push(alphaNode, numNode);
+                            }
+                            else {
+                                numNode['@_Significance'] = '0';
+                                alphaNode['@_Significance'] = '1';
+                                subCntList.push(alphaNode, numNode);
+                            }
+                        }
+                        else {
+                            // Numeric-Alpha
+                            if (cfg.incrementAlphaBeforeNumeric) {
+                                alphaNode['@_Significance'] = '1';
+                                numNode['@_Significance'] = '0';
+                                subCntList.push(numNode, alphaNode);
+                            }
+                            else {
+                                numNode['@_Significance'] = '0';
+                                alphaNode['@_Significance'] = '1';
+                                subCntList.push(numNode, alphaNode);
+                            }
+                        }
+                    }
+                    counterTextNode.SubCnt = subCntList.length === 1 ? subCntList[0] : subCntList;
+                    dataObject.CounterText = counterTextNode;
+                }
+                else if (isTime) {
                     fldType = 'TimeText';
                     dataObject['@_Static'] = '0';
                     dataObject['@_Parse'] = '1';
@@ -329,20 +478,9 @@ export class CiffSerializer {
                 }
                 else if (tf.type === 'TEXT_VARIABLE') {
                     dataObject['@_Static'] = '0';
-                    if (tf.variableConfig?.source === 'COUNTER') {
-                        dataObject.VarText = {
-                            UserEnterData: { '__cdata': tf.content },
-                            CounterText: {
-                                StartVal: tf.variableConfig.counterConfig?.startVal || 1,
-                                StepSize: tf.variableConfig.counterConfig?.stepSize || 1
-                            }
-                        };
-                    }
-                    else {
-                        dataObject.VarText = {
-                            UserEnterData: { '__cdata': tf.content }
-                        };
-                    }
+                    dataObject.VarText = {
+                        UserEnterData: { '__cdata': tf.content }
+                    };
                 }
                 else {
                     // FixedText thuần túy
@@ -365,10 +503,20 @@ export class CiffSerializer {
                         '#text': 1
                     };
                 }
-                const calcDataContent = isUserEnteredText && tf.userEnteredConfig?.fixedLength
-                    ? (tf.content || '').padEnd(tf.userEnteredConfig.maxChars || 1, ' ')
-                    : tf.content;
-                return {
+                let calcDataContent = tf.content;
+                if (isUserEnteredText && tf.userEnteredConfig?.fixedLength) {
+                    calcDataContent = (tf.content || '').padEnd(tf.userEnteredConfig.maxChars || 1, ' ');
+                }
+                else if (isCounter) {
+                    const cfg = tf.counterConfig || getDefaultCounterConfig();
+                    if (cfg.encryption && cfg.encryption !== 'None' && tf.content && tf.content !== '0000') {
+                        calcDataContent = tf.content; // Giữ chuỗi đã mã hóa
+                    }
+                    else {
+                        calcDataContent = formatCounterInitialValue(cfg);
+                    }
+                }
+                const fieldResult = {
                     '@_Name': fieldName,
                     FldType: fldType,
                     ...(tf.nonPrinted ? { Displayed: 0 } : {}),
@@ -377,12 +525,16 @@ export class CiffSerializer {
                     W: wHMM,
                     H: hHMM,
                     Ln: 1,
-                    CalcData: { '__cdata': calcDataContent },
-                    Data: {
-                        Object: dataObject
-                    },
-                    Text: textNode
+                    CalcData: { '__cdata': calcDataContent }
                 };
+                if (isLoggedField) {
+                    fieldResult.LoggedField = '';
+                }
+                fieldResult.Data = {
+                    Object: dataObject
+                };
+                fieldResult.Text = textNode;
+                return fieldResult;
             }
             if (field.type === 'BARCODE') {
                 const bf = field;
@@ -638,7 +790,14 @@ export class CiffSerializer {
         // 2. Trích xuất thông số máy in
         const designedFor = header['@_DesignedFor'] || '';
         let printerModel = 'DataFlex 6330(53mm)';
+        let printMode = undefined;
         if (designedFor) {
+            if (designedFor.toLowerCase().includes('intermittent')) {
+                printMode = 'Intermittent';
+            }
+            else if (designedFor.toLowerCase().includes('continuous')) {
+                printMode = 'Continuous';
+            }
             if (designedFor.includes('6330(53mm)'))
                 printerModel = 'DataFlex 6330(53mm)';
             else if (designedFor.includes('6330(32mm)'))
@@ -809,16 +968,22 @@ export class CiffSerializer {
             const dataType = objNode.DataType !== undefined ? Number(objNode.DataType) : 0;
             const isStatic0 = objNode['@_Static'] === '0' || objNode['@_Static'] === 0;
             const hasVarText = !!objNode.VarText || !!dataNode.VarText;
-            const isTime = fldType === 'TimeText' || dataType === 1;
-            const isDate = fldType === 'DateText' ||
-                fldType === 'OffsetDateText' ||
-                dataType === 2 ||
-                dataType === 3 ||
-                dataType === 7;
+            const isCounter = fldType === 'CounterText' ||
+                dataType === 4 ||
+                !!objNode.CounterText ||
+                !!dataNode.CounterText ||
+                !!objNode.VarText?.CounterText;
+            const isTime = !isCounter && (fldType === 'TimeText' || dataType === 1);
+            const isDate = !isCounter &&
+                (fldType === 'DateText' ||
+                    fldType === 'OffsetDateText' ||
+                    dataType === 2 ||
+                    dataType === 3 ||
+                    dataType === 7);
             const tf = {
                 id,
                 name,
-                type: isTime || isDate || isStatic0 || hasVarText ? 'TEXT_VARIABLE' : 'TEXT_FIXED',
+                type: isCounter || isTime || isDate || isStatic0 || hasVarText ? 'TEXT_VARIABLE' : 'TEXT_FIXED',
                 xMm,
                 yMm,
                 widthMm,
@@ -834,7 +999,145 @@ export class CiffSerializer {
                 italic: txt.Italic === '1' || txt.Italic === 1,
                 content
             };
-            if (isTime) {
+            if (isCounter) {
+                tf.fieldType = 'counter';
+                const counterConfig = getDefaultCounterConfig();
+                const counterTextNode = objNode.CounterText || dataNode.CounterText || objNode.VarText?.CounterText || {};
+                const reset = counterTextNode.ResetOnSel || objNode.VarText?.ResetOnSel || '';
+                if (reset === 'ContinueWithCurrentVal') {
+                    counterConfig.startValueMode = 'Last Value';
+                }
+                else if (reset === 'PromptForValue') {
+                    counterConfig.startValueMode = 'Prompt for Value';
+                }
+                else {
+                    counterConfig.startValueMode = 'Default Value';
+                }
+                const enc = objNode.Encryption || dataNode.Encryption || '';
+                if (enc === 'CLARiTY.Encryption.DataFile') {
+                    counterConfig.encryption = 'CLARiTY.Encryption.DataFile';
+                }
+                const rawSub = counterTextNode.SubCnt;
+                const subCnts = Array.isArray(rawSub) ? rawSub : (rawSub ? [rawSub] : []);
+                const parseSub = (node) => {
+                    const isAlpha = node['@_AlphaNum'] === '1' || node['@_AlphaNum'] === 1 || node.AlphaNum === '1';
+                    const noOfChars = Number(node.NoOfChars || (isAlpha ? 2 : 4));
+                    const hasLeadingChars0 = node.LeadingChars === 0 || node.LeadingChars === '0';
+                    const leadChar = node['@_LeadChar'] !== undefined ? String(node['@_LeadChar']) : '';
+                    const pad = !hasLeadingChars0 && (isAlpha ? leadChar !== '' : true);
+                    const incableChars = extractString(node.IncableChars);
+                    const isLower = incableChars === 'a-z';
+                    const stepSize = Number(node.StepSize || 1);
+                    const startVal = extractString(node.StartVal) || (isAlpha ? (leadChar || (isLower ? 'a' : 'A')) : '0');
+                    const endVal = extractString(node.EndVal) || (isAlpha ? (isLower ? 'z'.repeat(noOfChars) : 'Z'.repeat(noOfChars)) : String(Math.pow(10, noOfChars) - 1));
+                    return {
+                        isAlpha,
+                        noOfChars,
+                        pad,
+                        padChar: leadChar || (isLower ? 'a' : 'A'),
+                        startVal,
+                        endVal,
+                        stepSize,
+                        caseAllowed: (isLower ? 'Lower Case' : 'Upper Case'),
+                        globalId: node['@_Global'] !== undefined ? Number(node['@_Global']) : undefined,
+                        significance: node['@_Significance'] !== undefined ? Number(node['@_Significance']) : 0
+                    };
+                };
+                if (subCnts.length === 1) {
+                    const p0 = parseSub(subCnts[0]);
+                    if (p0.isAlpha) {
+                        counterConfig.counterType = 'Alpha';
+                        counterConfig.alphaPart.digitsOrChars = p0.noOfChars;
+                        counterConfig.alphaPart.pad = p0.pad;
+                        counterConfig.alphaPart.padChar = p0.padChar;
+                        counterConfig.alphaPart.startVal = p0.startVal;
+                        counterConfig.alphaPart.endVal = p0.endVal;
+                        counterConfig.alphaPart.stepSize = p0.stepSize;
+                        counterConfig.alphaPart.caseAllowed = p0.caseAllowed;
+                    }
+                    else {
+                        if (p0.globalId !== undefined) {
+                            counterConfig.counterType = 'Global Numeric';
+                            counterConfig.globalCounterId = p0.globalId;
+                        }
+                        else {
+                            counterConfig.counterType = 'Numeric';
+                        }
+                        counterConfig.numericPart.digitsOrChars = p0.noOfChars;
+                        counterConfig.numericPart.pad = p0.pad;
+                        counterConfig.numericPart.padMode = p0.pad ? 'Pad with leading zeros' : 'No Padding';
+                        counterConfig.numericPart.startVal = p0.startVal;
+                        counterConfig.numericPart.endVal = p0.endVal;
+                        counterConfig.numericPart.stepSize = p0.stepSize;
+                    }
+                }
+                else if (subCnts.length >= 2) {
+                    const p0 = parseSub(subCnts[0]);
+                    const p1 = parseSub(subCnts[1]);
+                    if (p0.isAlpha) {
+                        counterConfig.counterType = 'Alpha-Numeric';
+                        counterConfig.alphaPart = {
+                            partType: 'Alpha',
+                            digitsOrChars: p0.noOfChars,
+                            pad: p0.pad,
+                            padChar: p0.padChar,
+                            startVal: p0.startVal,
+                            endVal: p0.endVal,
+                            stepSize: p0.stepSize,
+                            caseAllowed: p0.caseAllowed
+                        };
+                        counterConfig.numericPart = {
+                            partType: 'Numeric',
+                            digitsOrChars: p1.noOfChars,
+                            pad: p1.pad,
+                            padMode: p1.pad ? 'Pad with leading zeros' : 'No Padding',
+                            padChar: '0',
+                            startVal: p1.startVal,
+                            endVal: p1.endVal,
+                            stepSize: p1.stepSize
+                        };
+                        counterConfig.incrementAlphaBeforeNumeric = p0.significance === 0;
+                    }
+                    else {
+                        counterConfig.counterType = 'Numeric-Alpha';
+                        counterConfig.numericPart = {
+                            partType: 'Numeric',
+                            digitsOrChars: p0.noOfChars,
+                            pad: p0.pad,
+                            padMode: p0.pad ? 'Pad with leading zeros' : 'No Padding',
+                            padChar: '0',
+                            startVal: p0.startVal,
+                            endVal: p0.endVal,
+                            stepSize: p0.stepSize
+                        };
+                        counterConfig.alphaPart = {
+                            partType: 'Alpha',
+                            digitsOrChars: p1.noOfChars,
+                            pad: p1.pad,
+                            padChar: p1.padChar,
+                            startVal: p1.startVal,
+                            endVal: p1.endVal,
+                            stepSize: p1.stepSize,
+                            caseAllowed: p1.caseAllowed
+                        };
+                        counterConfig.incrementAlphaBeforeNumeric = p1.significance === 0;
+                    }
+                }
+                tf.counterConfig = counterConfig;
+                tf.variableConfig = {
+                    source: 'COUNTER',
+                    counterConfig: {
+                        startVal: Number(counterConfig.numericPart.startVal || 0),
+                        endVal: Number(counterConfig.numericPart.endVal || 9999),
+                        stepSize: Number(counterConfig.numericPart.stepSize || 1),
+                        currVal: Number(counterConfig.numericPart.startVal || 0),
+                        padChar: '0',
+                        padLength: counterConfig.numericPart.digitsOrChars || 4,
+                        rollover: counterConfig.restartOnRollover
+                    }
+                };
+            }
+            else if (isTime) {
                 tf.fieldType = 'time';
                 const rawMask = extractString(objNode.Default) || extractString(f.CalcData) || "HH':'mm";
                 const { format, separator } = parseClariSoftTimeMask(rawMask);
@@ -902,23 +1205,7 @@ export class CiffSerializer {
                 // Trường Text thông thường
                 tf.fieldType = 'text';
                 const varTextNode = objNode.VarText || dataNode.VarText;
-                const counterText = varTextNode?.CounterText || dataNode.CounterText;
-                if (counterText) {
-                    tf.fieldType = 'counter';
-                    tf.variableConfig = {
-                        source: 'COUNTER',
-                        counterConfig: {
-                            startVal: Number(counterText.StartVal || 1),
-                            endVal: Number(counterText.EndVal || 999999),
-                            stepSize: Number(counterText.StepSize || 1),
-                            currVal: Number(counterText.CurrVal || 1),
-                            padChar: counterText.PadChar || '0',
-                            padLength: 6,
-                            rollover: counterText.Rollover === '1'
-                        }
-                    };
-                }
-                else if (varTextNode && varTextNode.UserEnterData) {
+                if (varTextNode && varTextNode.UserEnterData) {
                     tf.textCategory = 'User Entered Text';
                     let promptVal = 'Default Value';
                     const reset = varTextNode.ResetOnSel || '';
@@ -1030,6 +1317,7 @@ export class CiffSerializer {
             },
             targetPrinter: {
                 model: printerModel,
+                mode: printMode,
                 dpi,
                 printheadWidthMm: CiffConverter.hundredthsToMm(maxWidthHMM > 0 ? maxWidthHMM : widthHMM),
                 printheadHeightMm: CiffConverter.hundredthsToMm(maxHeightHMM > 0 ? maxHeightHMM : heightHMM),

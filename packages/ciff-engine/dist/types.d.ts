@@ -73,6 +73,36 @@ export interface DateFieldConfig {
         promptValue?: PromptValueType;
     };
 }
+export type CounterType = 'Numeric' | 'Global Numeric' | 'Alpha' | 'Alpha-Numeric' | 'Numeric-Alpha';
+export type CounterPadMode = 'Pad with leading zeros' | 'No Padding' | 'Pad with leading spaces';
+export type CounterCaseAllowed = 'Upper Case' | 'Lower Case';
+export type CounterStartValueMode = 'Default Value' | 'Last Value' | 'Prompt for Value';
+export type CounterPromptWith = 'Blank Value';
+export interface CounterSubPartConfig {
+    partType: 'Numeric' | 'Alpha';
+    digitsOrChars: number;
+    pad: boolean;
+    padMode?: CounterPadMode;
+    padChar?: string;
+    startVal: string;
+    endVal: string;
+    stepSize: number;
+    caseAllowed?: CounterCaseAllowed;
+}
+export interface CounterFieldConfig {
+    counterType: CounterType;
+    printsPerValue: number;
+    restartOnRollover: boolean;
+    parentCounterName?: string;
+    startValueMode: CounterStartValueMode;
+    promptMessage?: string;
+    promptWith?: CounterPromptWith;
+    numericPart: CounterSubPartConfig;
+    globalCounterId?: number | 'None';
+    alphaPart: CounterSubPartConfig;
+    incrementAlphaBeforeNumeric?: boolean;
+    encryption?: 'None' | 'CLARiTY.Encryption.DataFile';
+}
 export interface TextField extends BaseField {
     type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
     fieldType?: 'text' | 'time' | 'date' | 'counter';
@@ -91,6 +121,7 @@ export interface TextField extends BaseField {
     mergeConfig?: MergeFieldConfig;
     timeConfig?: TimeFieldConfig;
     dateConfig?: DateFieldConfig;
+    counterConfig?: CounterFieldConfig;
     variableConfig?: {
         source: VariableSource;
         formatString?: string;
@@ -154,6 +185,7 @@ export interface CiffDocument {
         formatName?: string;
         orientation?: 0 | 90 | 180 | 270;
         inverse?: boolean;
+        mode?: 'Continuous' | 'Intermittent';
     };
     jobMetadata: {
         jobCode: string;
