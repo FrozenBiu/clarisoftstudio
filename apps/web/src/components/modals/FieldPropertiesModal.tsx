@@ -39,6 +39,13 @@ import {
   getDocumentCalculations,
   DateCalculationTemplate,
 } from "../../lib/dateFormatter";
+import {
+  isCounterField,
+  validateCounterConfig,
+  getDefaultCounterConfig,
+  formatCounterInitialValue,
+} from "@claritysoft/ciff-engine";
+import { CounterPropertiesTab } from "./CounterPropertiesTab";
 import { FieldMergerModal } from "./FieldMergerModal";
 import { AdvancedTimeBuilderModal } from "./AdvancedTimeBuilderModal";
 import { AdvancedDateBuilderModal } from "./AdvancedDateBuilderModal";
@@ -181,13 +188,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
   if (!isOpen || !draftField) return null;
 
-  const isDate = isDateField(draftField);
-  const isTime = !isDate && isTimeField(draftField);
+  const isCounter = isCounterField(draftField);
+  const isDate = !isCounter && isDateField(draftField);
+  const isTime = !isCounter && !isDate && isTimeField(draftField);
   const isText =
     (draftField.type === "TEXT_FIXED" || draftField.type === "TEXT_VARIABLE") &&
     !isTime &&
-    !isDate;
-  const isTextOrTime = isText || isTime || isDate;
+    !isDate &&
+    !isCounter;
+  const isTextOrTime = isText || isTime || isDate || isCounter;
   const isBarcode = draftField.type === "BARCODE";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
@@ -262,7 +271,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     newSep: DateSeparatorType,
     dateType?: DateFieldType,
     calculationToUse?: string,
-    userEnteredUpdates?: Partial<NonNullable<TextField['dateConfig']>['userEntered']>,
+    userEnteredUpdates?: Partial<
+      NonNullable<TextField["dateConfig"]>["userEntered"]
+    >,
     customFormat?: string,
     isAdvanced?: boolean,
     selectedTokens?: string[],
@@ -277,17 +288,18 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     const widthPct = tf.widthPercentage || 100;
 
     const nextDateType =
-      dateType !== undefined ? dateType : tf.dateConfig?.dateType || "Current Date";
+      dateType !== undefined
+        ? dateType
+        : tf.dateConfig?.dateType || "Current Date";
     const rawCalc =
       calculationToUse !== undefined
         ? calculationToUse
-        : tf.dateConfig?.calculationToUse || DEFAULT_CALCULATION_TEMPLATES[0].label;
+        : tf.dateConfig?.calculationToUse ||
+          DEFAULT_CALCULATION_TEMPLATES[0].label;
     const nextCalc = rawCalc.replace(/^\+\s*/, "");
 
     const nextIsAdvanced =
-      isAdvanced !== undefined
-        ? isAdvanced
-        : newFormat === "User Defined";
+      isAdvanced !== undefined ? isAdvanced : newFormat === "User Defined";
     const rawTokens =
       selectedTokens !== undefined
         ? selectedTokens
@@ -363,7 +375,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
         separator: newSep,
         dateToUse: "Coder Date",
         dateType: nextDateType,
-        language: newLanguage !== undefined ? newLanguage : tf.dateConfig?.language || "English",
+        language:
+          newLanguage !== undefined
+            ? newLanguage
+            : tf.dateConfig?.language || "English",
         calculationToUse: nextCalc,
         customFormat: nextCustom,
         isAdvanced: nextIsAdvanced,
@@ -396,6 +411,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
       return false;
     }
 
+    if (isCounter) {
+      const tf = draftField as TextField;
+      const cfg = tf.counterConfig || getDefaultCounterConfig();
+      const res = validateCounterConfig(cfg);
+      if (!res.valid) {
+        toast.error(res.error || "Cấu hình Counter không hợp lệ!");
+        return false;
+      }
+    }
+
     if (isText) {
       const tf = draftField as TextField;
       if (
@@ -419,7 +444,33 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const getSanitizedField = (): CiffField | null => {
     if (!draftField) return null;
     let sanitized: CiffField = { ...draftField, name: draftField.name.trim() };
-    if (isText) {
+    if (isCounter) {
+      const tf = sanitized as TextField;
+      const cfg = tf.counterConfig || getDefaultCounterConfig();
+      const initVal = formatCounterInitialValue(cfg);
+      const isCij = isCijCoder(coderModel);
+      const currentFont =
+        tf.fontFace || (isCij ? "5 high International" : "Arial");
+      const currentPtOrDots = isCij
+        ? tf.fontSizeDots || 5
+        : tf.fontSizePt || 11;
+      const bounds = calculateFieldTextBounds(
+        initVal,
+        currentFont,
+        currentPtOrDots,
+        isCij,
+        !!tf.bold,
+        tf.widthPercentage || 100,
+      );
+      sanitized = {
+        ...tf,
+        content: initVal,
+        defaultText: initVal,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        ...(isCij ? { fontSizeDots: bounds.dots } : {}),
+      } as TextField;
+    } else if (isText) {
       const tf = sanitized as TextField;
       if (
         tf.textCategory === "User Entered Text" &&
@@ -480,7 +531,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[520px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
       >
         {/* Title Bar - Drag handle */}
         <div
@@ -488,15 +539,17 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between cursor-move select-none active:cursor-grabbing"
         >
           <span className="font-semibold text-slate-800 text-[13px] pointer-events-none">
-            {isTime
-              ? "Time Properties"
-              : isDate
-                ? "Date Properties"
-                : isText
-                  ? "Text Properties"
-                  : isBarcode
-                    ? "Barcode Properties"
-                    : "Graphic Properties"}
+            {isCounter
+              ? "Counter Properties"
+              : isTime
+                ? "Time Properties"
+                : isDate
+                  ? "Date Properties"
+                  : isText
+                    ? "Text Properties"
+                    : isBarcode
+                      ? "Barcode Properties"
+                      : "Graphic Properties"}
           </span>
           <button
             onClick={onClose}
@@ -519,7 +572,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
-                Text
+                {isCounter ? "Counter" : isTime ? "Time" : "Text"}
               </button>
               <button
                 onClick={() => setActiveTab("font")}
@@ -561,6 +614,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
         {/* Tab Content */}
         <div className="p-4 bg-[#f8f9fa] min-h-[380px] max-h-[75vh] overflow-y-auto text-[13px] space-y-3">
+          {/* COUNTER PROPERTIES TAB */}
+          {activeTab === "text" && isCounter && (
+            <CounterPropertiesTab
+              field={draftField as TextField}
+              onChange={(updated) => setDraftField(updated)}
+              existingFields={existingFields}
+              coderModel={coderModel}
+            />
+          )}
+
           {/* TIME PROPERTIES TAB (Screenshots 1, 2, 3) */}
           {activeTab === "text" &&
             isTime &&
@@ -607,7 +670,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         Format
                       </span>
                       <select
-                        value={isAdvanced ? "User Defined" : (currentFormat || "HH:mm")}
+                        value={
+                          isAdvanced ? "User Defined" : currentFormat || "HH:mm"
+                        }
                         onChange={(e) => {
                           const val = e.target.value;
                           if (val === "User Defined") {
@@ -762,7 +827,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
               const isCalculated = currentDateType === "Calculated Date";
 
               const offsetDays = isCalculated
-                ? getOffsetDaysForDateConfig(tf.dateConfig, calculationTemplates)
+                ? getOffsetDaysForDateConfig(
+                    tf.dateConfig,
+                    calculationTemplates,
+                  )
                 : 0;
 
               const previewText =
@@ -809,7 +877,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       </span>
                       <select
                         value={
-                          isAdvanced ? "User Defined" : (currentFormat || "dd MM yyyy")
+                          isAdvanced
+                            ? "User Defined"
+                            : currentFormat || "dd MM yyyy"
                         }
                         onChange={(e) => {
                           const val = e.target.value;
@@ -919,7 +989,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
                       >
                         <option value="Current Date">Current Date</option>
-                        <option value="User Entered Date">User Entered Date</option>
+                        <option value="User Entered Date">
+                          User Entered Date
+                        </option>
                         <option value="Calculated Date">Calculated Date</option>
                       </select>
                     </div>
@@ -1383,9 +1455,13 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                               : "bg-white text-slate-800"
                           }`}
                         />
-                        <label className={`flex items-center gap-1.5 text-[13px] font-normal select-none ${
-                          !isUserEntered ? "text-slate-400 cursor-not-allowed" : "text-slate-700 cursor-pointer"
-                        }`}>
+                        <label
+                          className={`flex items-center gap-1.5 text-[13px] font-normal select-none ${
+                            !isUserEntered
+                              ? "text-slate-400 cursor-not-allowed"
+                              : "text-slate-700 cursor-pointer"
+                          }`}
+                        >
                           <input
                             type="checkbox"
                             disabled={!isUserEntered}
@@ -1395,7 +1471,8 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                               const maxChars =
                                 userConf.maxChars || tf.content?.length || 6;
                               const isCij = isCijCoder(coderModel);
-                              const currentContent = tf.content || "DefaultText";
+                              const currentContent =
+                                tf.content || "DefaultText";
                               const textToMeasure = checked
                                 ? currentContent.padEnd(maxChars, " ")
                                 : currentContent;
@@ -1453,7 +1530,9 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                               ? tf.fontSizeDots || 5
                               : tf.fontSizePt || 11;
                             const textToMeasure =
-                              isUserEntered && userConf.fixedLength && userConf.maxChars
+                              isUserEntered &&
+                              userConf.fixedLength &&
+                              userConf.maxChars
                                 ? newContent.padEnd(userConf.maxChars, " ")
                                 : newContent;
                             const bounds = calculateFieldTextBounds(
@@ -1476,7 +1555,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                           className={`flex-1 border rounded px-2.5 py-1 text-xs font-mono text-slate-800 focus:outline-none ${
                             isMerge
                               ? "bg-slate-100 cursor-not-allowed opacity-80 border-slate-300"
-                              : isUserEntered && userConf.fixedLength && (tf.content?.length || 0) > (userConf.maxChars || 0)
+                              : isUserEntered &&
+                                  userConf.fixedLength &&
+                                  (tf.content?.length || 0) >
+                                    (userConf.maxChars || 0)
                                 ? "border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/30"
                                 : "bg-white border-slate-300 focus:ring-1 focus:ring-blue-500"
                           }`}
@@ -1491,11 +1573,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                           </button>
                         )}
                       </div>
-                      {isUserEntered && userConf.fixedLength && (tf.content?.length || 0) > (userConf.maxChars || 0) && (
-                        <span className="text-[11px] text-red-600 font-medium">
-                          Length of entered text ({(tf.content || '').length}) exceeds maximum length ({userConf.maxChars})
-                        </span>
-                      )}
+                      {isUserEntered &&
+                        userConf.fixedLength &&
+                        (tf.content?.length || 0) >
+                          (userConf.maxChars || 0) && (
+                          <span className="text-[11px] text-red-600 font-medium">
+                            Length of entered text ({(tf.content || "").length})
+                            exceeds maximum length ({userConf.maxChars})
+                          </span>
+                        )}
                     </div>
                   </div>
 
@@ -2172,15 +2258,6 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         className="w-3.5 h-3.5 text-blue-600 rounded"
                       />
                       Field Inverse
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={false}
-                        readOnly
-                        className="w-3.5 h-3.5 text-blue-600 rounded"
-                      />
-                      Field Mirror Image
                     </label>
                   </div>
                 </div>

@@ -119,6 +119,45 @@ export interface DateFieldConfig {
   };
 }
 
+export type CounterType =
+  | 'Numeric'
+  | 'Global Numeric'
+  | 'Alpha'
+  | 'Alpha-Numeric'
+  | 'Numeric-Alpha';
+
+export type CounterPadMode = 'Pad with leading zeros' | 'No Padding' | 'Pad with leading spaces';
+export type CounterCaseAllowed = 'Upper Case' | 'Lower Case';
+export type CounterStartValueMode = 'Default Value' | 'Last Value' | 'Prompt for Value';
+export type CounterPromptWith = 'Blank Value';
+
+export interface CounterSubPartConfig {
+  partType: 'Numeric' | 'Alpha';
+  digitsOrChars: number; // NoOfChars (ví dụ: 4 digits, 2 chars...)
+  pad: boolean; // true = đệm, false = No Padding
+  padMode?: CounterPadMode;
+  padChar?: string; // 'A', 'a', '0', ' '
+  startVal: string; // '0', 'A', 'd'...
+  endVal: string; // '9999', 'ZZ', 'zzz'...
+  stepSize: number; // 1, 2...
+  caseAllowed?: CounterCaseAllowed; // 'Upper Case' | 'Lower Case'
+}
+
+export interface CounterFieldConfig {
+  counterType: CounterType;
+  printsPerValue: number; // Mặc định 1
+  restartOnRollover: boolean; // Mặc định true
+  parentCounterName?: string; // 'No Parent Counter' hoặc tên counter
+  startValueMode: CounterStartValueMode; // 'Default Value' | 'Last Value' | 'Prompt for Value'
+  promptMessage?: string;
+  promptWith?: CounterPromptWith;
+  numericPart: CounterSubPartConfig;
+  globalCounterId?: number | 'None'; // 1..14 hoặc 'None'
+  alphaPart: CounterSubPartConfig;
+  incrementAlphaBeforeNumeric?: boolean; // Mặc định true
+  encryption?: 'None' | 'CLARiTY.Encryption.DataFile';
+}
+
 export interface TextField extends BaseField {
   type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
   fieldType?: 'text' | 'time' | 'date' | 'counter';
@@ -137,6 +176,7 @@ export interface TextField extends BaseField {
   mergeConfig?: MergeFieldConfig;
   timeConfig?: TimeFieldConfig;
   dateConfig?: DateFieldConfig;
+  counterConfig?: CounterFieldConfig;
   variableConfig?: {
     source: VariableSource;
     formatString?: string; // e.g. "DD/MM/YYYY" hoặc "HH:NN:SS" hoặc "JJJ"

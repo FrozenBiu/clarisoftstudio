@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   Clock,
   Calendar,
+  Hash,
 } from "lucide-react";
 import {
   CiffField,
@@ -17,6 +18,7 @@ import {
   GraphicField,
   DateSeparatorType,
   DateFieldType,
+  isCounterField,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -76,8 +78,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   onUpdateCustomCalculations,
 }) => {
   const systemFonts = useSystemFonts();
-  const isDate = isDateField(field);
-  const isTime = !isDate && isTimeField(field);
+  const isCounter = isCounterField(field);
+  const isDate = !isCounter && isDateField(field);
+  const isTime = !isCounter && !isDate && isTimeField(field);
 
   const [, setTick] = useState<number>(0);
   const [isAdvancedTimeOpen, setIsAdvancedTimeOpen] = useState(false);
@@ -209,11 +212,14 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
     const widthPct = tf.widthPercentage || 100;
 
     const nextDateType =
-      dateType !== undefined ? dateType : tf.dateConfig?.dateType || "Current Date";
+      dateType !== undefined
+        ? dateType
+        : tf.dateConfig?.dateType || "Current Date";
     const rawCalc =
       calculationToUse !== undefined
         ? calculationToUse
-        : tf.dateConfig?.calculationToUse || DEFAULT_CALCULATION_TEMPLATES[0].label;
+        : tf.dateConfig?.calculationToUse ||
+          DEFAULT_CALCULATION_TEMPLATES[0].label;
     const nextCalc = rawCalc.replace(/^\+\s*/, "");
 
     const nextIsAdvanced =
@@ -395,11 +401,13 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
     const widthPct =
       newWidthPct !== undefined ? newWidthPct : tf.widthPercentage || 100;
 
-    const textToMeasure = isTime
-      ? livePreview || tf.content || "11:29:19"
-      : isDate
-        ? liveDatePreview || tf.content || "22 10 2026"
-        : tf.content || "DefaultText";
+    const textToMeasure = isCounter
+      ? tf.content || "0000"
+      : isTime
+        ? livePreview || tf.content || "11:29:19"
+        : isDate
+          ? liveDatePreview || tf.content || "22 10 2026"
+          : tf.content || "DefaultText";
     const bounds = calculateFieldTextBounds(
       textToMeasure,
       font,
@@ -428,13 +436,17 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
       <div className="px-4 py-2.5 border-b border-slate-300 flex items-center justify-between bg-gradient-to-r from-slate-100 to-slate-200">
         <div className="flex items-center gap-2 font-bold text-slate-800 text-[14px]">
           {field.type === "BARCODE" ? (
-            <Barcode className="w-4 h-4 text-blue-600" />
+            <Barcode className="w-4 h-4 text-slate-600" />
           ) : field.type === "GRAPHIC" ? (
-            <Shapes className="w-4 h-4 text-indigo-600" />
+            <Shapes className="w-4 h-4 text-slate-600" />
+          ) : isCounter ? (
+            <Hash className="w-4 h-4 text-slate-600" />
+          ) : isDate ? (
+            <Calendar className="w-4 h-4 text-slate-600" />
           ) : isTime ? (
-            <Clock className="w-4 h-4 text-amber-600" />
+            <Clock className="w-4 h-4 text-slate-600" />
           ) : (
-            <Type className="w-4 h-4 text-emerald-600" />
+            <Type className="w-4 h-4 text-slate-600" />
           )}
           <span className="truncate max-w-[140px]">
             {field.name || field.id}
@@ -594,33 +606,145 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </div>
         </div>
 
+        {/* Counter Field Specific Settings */}
+        {isCounter && (
+          <div className="pt-2 border-t border-slate-300 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Thuộc Tính Bộ Đếm (Counter)
+              </label>
+              <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 font-semibold rounded">
+                {(field as TextField).counterConfig?.counterType || "Numeric"}
+              </span>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[12px] text-slate-600 block">
+                  Nội dung hiển thị
+                </span>
+              </div>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={(field as TextField).content || "0000"}
+                className="w-full bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] text-slate-700 cursor-not-allowed"
+              />
+            </div>
+
+            {/* Font, Size, Bold */}
+            <div className="grid grid-cols-2 gap-2 items-start">
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font
+                </span>
+                <select
+                  value={
+                    (field as TextField).fontFace ||
+                    (isCijCoder(coderModel) ? "5 high International" : "Arial")
+                  }
+                  onChange={(e) => handleFontOrStyleChange(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                >
+                  {isCijCoder(coderModel)
+                    ? CIJ_FONTS.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))
+                    : (() => {
+                        const currentFace = (field as TextField).fontFace;
+                        const fontsToRender =
+                          currentFace && !systemFonts.includes(currentFace)
+                            ? [currentFace, ...systemFonts]
+                            : systemFonts;
+                        return fontsToRender.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ));
+                      })()}
+                </select>
+
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                  <input
+                    type="checkbox"
+                    disabled={isCijCoder(coderModel)}
+                    checked={
+                      !isCijCoder(coderModel) && !!(field as TextField).bold
+                    }
+                    onChange={(e) =>
+                      handleFontOrStyleChange(
+                        undefined,
+                        undefined,
+                        e.target.checked,
+                      )
+                    }
+                    className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span>Bold</span>
+                </label>
+              </div>
+
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                  Font size
+                </span>
+                {isCijCoder(coderModel) ? (
+                  <input
+                    type="text"
+                    disabled
+                    value={
+                      (field as TextField).fontSizeDots ||
+                      getCijFontByName((field as TextField).fontFace).dots
+                    }
+                    className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-slate-700 cursor-not-allowed text-[12px] h-[30px]"
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="144"
+                    value={
+                      (field as TextField).fontSizePt ||
+                      (field as TextField).pitch ||
+                      11
+                    }
+                    onChange={(e) => {
+                      const pt = parseFloat(e.target.value) || 1;
+                      handleFontOrStyleChange(undefined, pt);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Date Field Specific Settings */}
         {isDate && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                 Thuộc Tính Ngày Tháng (Date)
               </label>
-              <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-800 font-semibold rounded">
-                Live Date
-              </span>
             </div>
 
             {/* Live Display Preview */}
             <div>
-              <span className="text-[12px] text-slate-600 block mb-1 font-medium">
-                Ngày thực tế (Preview)
+              <span className="text-[12px] text-slate-600 block mb-1">
+                Nội dung hiển thị
               </span>
-              <div className="bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 flex items-center justify-between shadow-inner">
-                <span className="font-mono font-bold text-slate-800 text-[14px] tracking-wide">
-                  {liveDatePreview}
-                </span>
-                <span className="flex items-center gap-1 text-[10px] text-blue-600 font-semibold bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                  Live
-                </span>
-              </div>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={liveDatePreview}
+                className="w-full bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] text-slate-700 cursor-not-allowed"
+              />
             </div>
 
             {/* Date Format & Separator */}
@@ -710,9 +834,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             <button
               type="button"
               onClick={() => setIsAdvancedDateOpen(true)}
-              className="w-full py-1.5 text-xs text-blue-700 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+              className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
             >
-              <Sliders className="w-3.5 h-3.5 text-blue-600" />
+              <Sliders className="w-3.5 h-3.5 text-slate-500" />
               <span>Advanced Date Builder</span>
             </button>
 
@@ -734,9 +858,15 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 }
                 className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
               >
-                <option value="Current Date">Current Date (Ngày hiện tại)</option>
-                <option value="User Entered Date">User Entered Date (Nhập ngày)</option>
-                <option value="Calculated Date">Calculated Date (Hạn sử dụng)</option>
+                <option value="Current Date">
+                  Current Date (Ngày hiện tại)
+                </option>
+                <option value="User Entered Date">
+                  User Entered Date (Nhập ngày)
+                </option>
+                <option value="Calculated Date">
+                  Calculated Date (Hạn sử dụng)
+                </option>
               </select>
             </div>
 
@@ -869,29 +999,23 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         {isTime && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-600" />
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                 Thuộc Tính Thời Gian (Time)
               </label>
-              <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 font-semibold rounded">
-                Live Clock
-              </span>
             </div>
 
             {/* Live Display Preview */}
             <div>
-              <span className="text-[12px] text-slate-600 block mb-1 font-medium">
-                Thời gian thực (Preview)
+              <span className="text-[12px] text-slate-600 block mb-1">
+                Nội dung hiển thị
               </span>
-              <div className="bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 flex items-center justify-between shadow-inner">
-                <span className="font-mono font-bold text-slate-800 text-[14px] tracking-wide">
-                  {livePreview}
-                </span>
-                <span className="flex items-center gap-1 text-[10px] text-emerald-600 font-semibold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live
-                </span>
-              </div>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={livePreview}
+                className="w-full bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] text-slate-700 cursor-not-allowed"
+              />
             </div>
 
             {/* Format & Separator */}
@@ -971,9 +1095,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             <button
               type="button"
               onClick={() => setIsAdvancedTimeOpen(true)}
-              className="w-full py-1.5 text-xs text-blue-700 bg-blue-50/70 hover:bg-blue-100 border border-blue-200 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+              className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
             >
-              <Sliders className="w-3.5 h-3.5 text-blue-600" />
+              <Sliders className="w-3.5 h-3.5 text-slate-500" />
               <span>Advanced Builder</span>
             </button>
 
@@ -1061,8 +1185,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </div>
         )}
 
-        {/* Regular Text Specific Settings (non-Time, non-Date) */}
-        {isTextField && !isTime && !isDate && (
+        {/* Regular Text Specific Settings (non-Time, non-Date, non-Counter) */}
+        {isTextField && !isTime && !isDate && !isCounter && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
@@ -1272,7 +1396,6 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 )}
               </div>
             </div>
-
           </div>
         )}
 
@@ -1351,13 +1474,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           isOpen={isAdvancedTimeOpen}
           initialTokens={tf.timeConfig?.selectedTokens}
           initialFormat={
-            tf.timeConfig?.customFormat ||
-            tf.timeConfig?.format ||
-            "HH:mm"
+            tf.timeConfig?.customFormat || tf.timeConfig?.format || "HH:mm"
           }
-          initialSeparator={
-            tf.timeConfig?.separator || "Colon(:)"
-          }
+          initialSeparator={tf.timeConfig?.separator || "Colon(:)"}
           onClose={() => setIsAdvancedTimeOpen(false)}
           onApply={(tokens, customFormat) => {
             updateTimeFieldConfig(
@@ -1378,13 +1497,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           isOpen={isAdvancedDateOpen}
           initialTokens={tf.dateConfig?.selectedTokens}
           initialFormat={
-            tf.dateConfig?.customFormat ||
-            tf.dateConfig?.format ||
-            "dd MM yyyy"
+            tf.dateConfig?.customFormat || tf.dateConfig?.format || "dd MM yyyy"
           }
-          initialSeparator={
-            tf.dateConfig?.separator || "Space( )"
-          }
+          initialSeparator={tf.dateConfig?.separator || "Space( )"}
           isAdvanced={tf.dateConfig?.isAdvanced}
           onClose={() => setIsAdvancedDateOpen(false)}
           onApply={(tokens, customFormat) => {

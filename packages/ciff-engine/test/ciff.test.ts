@@ -1,4 +1,10 @@
-import { CiffDocument, CiffSerializer, CiffConverter, UsbExporter } from '../src';
+import * as fs from 'fs';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
+import { CiffDocument, CiffSerializer, CiffConverter, UsbExporter, TextField } from '../src';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 async function runTests() {
   console.log('--- BẮT ĐẦU KIỂM THỬ CIFF ENGINE ---');
@@ -129,7 +135,7 @@ async function runTests() {
   console.log(xml.slice(0, 500));
   console.log('...\n--- Hết đoạn trích xuất ---');
 
-  if (!xml.includes('<ImageDesign') || !xml.includes('SKU_COFFEE_250G') && !xml.includes('CA PHE NGUYEN CHAT 250G')) {
+  if (!xml.includes('<ImageDesign') || (!xml.includes('SKU_COFFEE_250G') && !xml.includes('CA PHE NGUYEN CHAT 250G'))) {
     throw new Error('XML bị thiếu thẻ gốc hoặc nội dung bản tin!');
   }
 
@@ -156,9 +162,7 @@ async function runTests() {
 
   // 6. Kiểm thử đọc trực tiếp file mẫu gốc từ CLARiSOFT (sample_job.ciff - UTF16-LE)
   console.log('\n6. Kiểm thử đọc file mẫu CLARiSOFT gốc (source/jobs/sample_job.ciff):');
-  const fs = await import('fs');
-  const path = await import('path');
-  const samplePath = path.resolve(import.meta.dirname, '../../../source/jobs/sample_job.ciff');
+  const samplePath = path.resolve(__dirname, '../../../source/jobs/sample_job.ciff');
   
   if (fs.existsSync(samplePath)) {
     const rawBuf = fs.readFileSync(samplePath);
@@ -285,6 +289,82 @@ async function runTests() {
 
       console.log('   -> Kiểm thử phân biệt In Tĩnh và In Động thành công 100%!');
     }
+
+    // 9. Kiểm thử đọc và serialize file Counter_sample.ciff
+    const counterSamplePath = path.resolve(samplePath, '../Counter_sample.ciff');
+    if (fs.existsSync(counterSamplePath)) {
+      console.log('\n9. Kiểm thử đọc file Counter_sample.ciff (Đầy đủ 9 loại Counter từ Field00 đến Field08):');
+      const counterXml = fs.readFileSync(counterSamplePath, 'utf16le');
+      const counterDoc = CiffSerializer.deserialize(counterXml);
+
+      console.log(`   Số trường đọc được: ${counterDoc.fields.length} (Kỳ vọng: 9)`);
+      if (counterDoc.fields.length !== 9) {
+        throw new Error(`Kỳ vọng 9 trường Counter nhưng đọc được ${counterDoc.fields.length}`);
+      }
+
+      // Kiểm tra Field00: Numeric
+      const f00 = counterDoc.fields.find(f => f.name === 'Field00') as any;
+      console.log(`   [Field00] Type: ${f00.counterConfig?.counterType}, Digits: ${f00.counterConfig?.numericPart?.digitsOrChars}, Pad: ${f00.counterConfig?.numericPart?.pad}`);
+      if (f00.fieldType !== 'counter' || f00.counterConfig?.counterType !== 'Numeric' || f00.counterConfig?.numericPart?.digitsOrChars !== 4) {
+        throw new Error('Field00 không khớp cấu hình Numeric 4 digits!');
+      }
+
+      // Kiểm tra Field01: Numeric No Padding & Last Value
+      const f01 = counterDoc.fields.find(f => f.name === 'Field01') as any;
+      console.log(`   [Field01] Type: ${f01.counterConfig?.counterType}, Digits: ${f01.counterConfig?.numericPart?.digitsOrChars}, Pad: ${f01.counterConfig?.numericPart?.pad}, Mode: ${f01.counterConfig?.startValueMode}`);
+      if (f01.counterConfig?.numericPart?.pad !== false || f01.counterConfig?.startValueMode !== 'Last Value' || f01.counterConfig?.numericPart?.digitsOrChars !== 9) {
+        throw new Error('Field01 không khớp cấu hình No Padding / Last Value / 9 digits!');
+      }
+
+      // Kiểm tra Field03: Global Numeric 14
+      const f03 = counterDoc.fields.find(f => f.name === 'Field03') as any;
+      console.log(`   [Field03] Type: ${f03.counterConfig?.counterType}, Global ID: ${f03.counterConfig?.globalCounterId}`);
+      if (f03.counterConfig?.counterType !== 'Global Numeric' || f03.counterConfig?.globalCounterId !== 14) {
+        throw new Error('Field03 không khớp Global Numeric với ID 14!');
+      }
+
+      // Kiểm tra Field04: Alpha Upper Case
+      const f04 = counterDoc.fields.find(f => f.name === 'Field04') as any;
+      console.log(`   [Field04] Type: ${f04.counterConfig?.counterType}, Chars: ${f04.counterConfig?.alphaPart?.digitsOrChars}, Case: ${f04.counterConfig?.alphaPart?.caseAllowed}`);
+      if (f04.counterConfig?.counterType !== 'Alpha' || f04.counterConfig?.alphaPart?.caseAllowed !== 'Upper Case') {
+        throw new Error('Field04 không khớp Alpha Upper Case!');
+      }
+
+      // Kiểm tra Field05: Alpha Lower Case Step 2 No Padding
+      const f05 = counterDoc.fields.find(f => f.name === 'Field05') as any;
+      console.log(`   [Field05] Type: ${f05.counterConfig?.counterType}, Step: ${f05.counterConfig?.alphaPart?.stepSize}, Case: ${f05.counterConfig?.alphaPart?.caseAllowed}, Pad: ${f05.counterConfig?.alphaPart?.pad}`);
+      if (f05.counterConfig?.alphaPart?.stepSize !== 2 || f05.counterConfig?.alphaPart?.caseAllowed !== 'Lower Case' || f05.counterConfig?.alphaPart?.pad !== false) {
+        throw new Error('Field05 không khớp Alpha Lower Case Step 2 No Padding!');
+      }
+
+      // Kiểm tra Field06: Alpha-Numeric
+      const f06 = counterDoc.fields.find(f => f.name === 'Field06') as any;
+      console.log(`   [Field06] Type: ${f06.counterConfig?.counterType}, Increment Alpha before Numeric: ${f06.counterConfig?.incrementAlphaBeforeNumeric}`);
+      if (f06.counterConfig?.counterType !== 'Alpha-Numeric' || !f06.counterConfig?.incrementAlphaBeforeNumeric) {
+        throw new Error('Field06 không khớp Alpha-Numeric với Alpha tăng trước!');
+      }
+
+      // Kiểm tra Field07: Numeric-Alpha (Numeric có Significance=0, Alpha có Significance=1)
+      const f07 = counterDoc.fields.find(f => f.name === 'Field07') as any;
+      console.log(`   [Field07] Type: ${f07.counterConfig?.counterType}, Increment Alpha before Numeric: ${f07.counterConfig?.incrementAlphaBeforeNumeric}`);
+      if (f07.counterConfig?.counterType !== 'Numeric-Alpha') {
+        throw new Error('Field07 không khớp Numeric-Alpha!');
+      }
+
+      // Kiểm tra Field08: Encrypted
+      const f08 = counterDoc.fields.find(f => f.name === 'Field08') as any;
+      console.log(`   [Field08] Type: ${f08.counterConfig?.counterType}, Encryption: ${f08.counterConfig?.encryption}, CalcData: ${f08.content}`);
+      if (f08.counterConfig?.encryption !== 'CLARiTY.Encryption.DataFile') {
+        throw new Error('Field08 không khớp Encryption CLARiTY.Encryption.DataFile!');
+      }
+
+      // Roundtrip serialize
+      const reSerialized = CiffSerializer.serialize(counterDoc);
+      if (!reSerialized.includes('<FldType>CounterText</FldType>') || !reSerialized.includes('<DataType>4</DataType>')) {
+        throw new Error('Serialize không sinh đúng FldType CounterText hoặc DataType 4!');
+      }
+      console.log('   -> Roundtrip kiểm thử toàn diện Counter_sample.ciff đạt 100% độ chính xác!');
+    }
   } else {
     console.log('   (Không tìm thấy sample_job.ciff tại đường dẫn tương đối)');
   }
@@ -292,4 +372,7 @@ async function runTests() {
   console.log('\n>>> TẤT CẢ CÁC BÀI TEST ĐÃ VƯỢT QUA 100%! <<<');
 }
 
-runTests();
+runTests().catch((err) => {
+  console.error('Lỗi khi chạy test:', err);
+  process.exit(1);
+});
