@@ -1,18 +1,29 @@
 import bwipjs from 'bwip-js';
 import { Gs1Helper } from '@claritysoft/ciff-engine';
 
+export interface BarcodeRenderOptions {
+  height?: number;
+  mag?: number;
+  magPercent?: number;
+  barHeightMm?: number;
+  widthMm?: number;
+  heightMm?: number;
+  includetext?: boolean;
+  textyoffset?: number;
+  bearerBars?: boolean;
+  bearerBox?: boolean;
+  hGauges?: boolean;
+  quietMargins?: boolean;
+}
+
 export async function renderBarcodeDataUrl(
   symbology: string,
   text: string,
-  options?: {
-    height?: number;
-    mag?: number;
-    includetext?: boolean;
-    textyoffset?: number;
-  }
+  options?: BarcodeRenderOptions
 ): Promise<string> {
   const bcidMap: Record<string, string> = {
     Code128: 'code128',
+    EAN128: 'gs1-128',
     Code39: 'code39',
     EAN13: 'ean13',
     EAN8: 'ean8',
@@ -24,27 +35,181 @@ export async function renderBarcodeDataUrl(
     PDF417: 'pdf417'
   };
 
-  const bcid = bcidMap[symbology] || 'code128';
-  let formattedText = text || '12345678';
+  const bcid = bcidMap[symbology] || (symbology === 'EAN128' ? 'gs1-128' : 'code128');
+  let formattedText = text || (symbology === 'EAN128' ? '(01)05012345123455' : 'Code128');
   if (bcid === 'ean13') {
     formattedText = Gs1Helper.ensureEan13(formattedText);
   }
 
   const canvas = document.createElement('canvas');
+
+  // XỬ LÝ RIÊNG CHO CODE128 / EAN128 (GS1-128) CÓ SBS ĐỂ ĐẢM BẢO CHÍNH XÁC TỪNG DOT VÀ SÁT MÉP
+  if (bcid === 'code128' || bcid === 'gs1-128') {
+    try {
+      const raw = (bwipjs as any).raw({ bcid, text: formattedText });
+      if (raw && raw[0] && Array.isArray(raw[0].sbs)) {
+        const sbs: number[] = raw[0].sbs;
+        const symbolModules = sbs.reduce((a, b) => a + b, 0);
+
+        const isEan128 = (bcid === 'gs1-128');
+        const hasQuiet = options?.quietMargins !== false || options?.bearerBars || options?.bearerBox || options?.hGauges;
+        const quietModules = hasQuiet ? 10 : 0;
+        const bearerBoxModules = (!isEan128 && options?.bearerBox) ? 2 : 0;
+        const hGaugeModules = (!isEan128 && options?.hGauges) ? 4 : 0;
+
+        const totalModules = symbolModules + (quietModules * 2) + (bearerBoxModules * 2) + (hGaugeModules * 2);
+
+        // modulePx: Chọn độ phân giải sắc nét tương ứng với magPercent
+        const magPercent = options?.magPercent || 25.0;
+        const modulePx = Math.max(3, Math.round((magPercent / 8.3333) * 2));
+
+        const canvasWidth = totalModules * modulePx;
+
+        // Chiều cao vạch
+        const barHeightMm = options?.barHeightMm || 6.0;
+        const magMm = magPercent / 100; // ví dụ 0.25 mm/module
+        const barsHeightPx = Math.round((barHeightMm / magMm) * modulePx);
+
+        // Chiều cao chữ Human Readable (~1.58 mm)
+        const hasText = options?.includetext !== false;
+        const textHeightPx = hasText ? Math.round((1.58 / magMm) * modulePx) : 0;
+
+        // Độ dày viền Bearer
+        const hasBearer = !!(options?.bearerBars || options?.bearerBox);
+        const borderThicknessPx = hasBearer
+          ? Math.max(3, Math.round(modulePx * 1.5))
+          : 0;
+
+        // Chiều cao canvas chuẩn xác 100% theo CLARiSOFT: barsHeightPx + textHeightPx
+        const canvasHeight = barsHeightPx + textHeightPx;
+
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
+
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          // 1. Nền trắng
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+          // 2. Vị trí bắt đầu của thanh vạch
+          const startX = (bearerBoxModules + hGaugeModules + quietModules) * modulePx;
+          const startY = hasBearer ? borderThicknessPx : 0;
+          const actualBarsHeightPx = hasBearer ? Math.max(1, barsHeightPx - borderThicknessPx * 2) : barsHeightPx;
+
+          // 3. Vẽ từng thanh vạch đen
+          let curX = startX;
+          for (let i = 0; i < sbs.length; i++) {
+            const modCount = sbs[i];
+            const w = modCount * modulePx;
+            const isBar = (i % 2 === 0);
+            if (isBar) {
+              ctx.fillStyle = '#000000';
+              ctx.fillRect(curX, startY, w, actualBarsHeightPx);
+            }
+            curX += w;
+          }
+
+          // 4. Vẽ Human Readable Text (rõ nét, font monospace, căn giữa, nằm hoàn toàn dưới vạch/khung)
+          if (hasText) {
+            const textY = barsHeightPx;
+            const textCenterY = textY + (textHeightPx / 2);
+            const textCenterX = startX + (symbolModules * modulePx) / 2;
+
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
+            ctx.font = `bold ${fontSize}px "Lucida Console", "Courier New", Consolas, monospace`;
+            try {
+              (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
+            } catch {}
+
+            ctx.fillText(formattedText, textCenterX, textCenterY);
+          }
+
+          // 5. Vẽ Bearer Bars (2 thanh ngang ở đỉnh và đáy của barsHeightPx)
+          if (options?.bearerBars) {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvasWidth, borderThicknessPx);
+            ctx.fillRect(0, barsHeightPx - borderThicknessPx, canvasWidth, borderThicknessPx);
+          }
+
+          // 6. Vẽ Bearer Box (khung hộp khép kín ôm trọn barsHeightPx, text nằm phía dưới)
+          if (options?.bearerBox) {
+            ctx.fillStyle = '#000000';
+            // Viền trên
+            ctx.fillRect(0, 0, canvasWidth, borderThicknessPx);
+            // Viền dưới
+            ctx.fillRect(0, barsHeightPx - borderThicknessPx, canvasWidth, borderThicknessPx);
+            // Viền trái
+            ctx.fillRect(0, 0, borderThicknessPx, barsHeightPx);
+            // Viền phải
+            ctx.fillRect(canvasWidth - borderThicknessPx, 0, borderThicknessPx, barsHeightPx);
+          }
+
+          // 7. Vẽ H-Gauges
+          if (options?.hGauges) {
+            ctx.fillStyle = '#000000';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = Math.max(2, Math.round(modulePx * 0.8));
+            const hW = Math.max(6, Math.round(modulePx * 2.5));
+            const hTop = startY + 2;
+            const hBot = startY + actualBarsHeightPx - 2;
+            const hMid = (hTop + hBot) / 2;
+
+            // H bên trái
+            const leftX = Math.round(startX / 3);
+            ctx.beginPath();
+            ctx.moveTo(leftX, hTop);
+            ctx.lineTo(leftX, hBot);
+            ctx.moveTo(leftX + hW, hTop);
+            ctx.lineTo(leftX + hW, hBot);
+            ctx.moveTo(leftX, hMid);
+            ctx.lineTo(leftX + hW, hMid);
+            ctx.stroke();
+
+            // H bên phải
+            const rightX = canvasWidth - Math.round(startX / 3) - hW;
+            ctx.beginPath();
+            ctx.moveTo(rightX, hTop);
+            ctx.lineTo(rightX, hBot);
+            ctx.moveTo(rightX + hW, hTop);
+            ctx.lineTo(rightX + hW, hBot);
+            ctx.moveTo(rightX, hMid);
+            ctx.lineTo(rightX + hW, hMid);
+            ctx.stroke();
+          }
+
+          return canvas.toDataURL('image/png');
+        }
+      }
+    } catch (e) {
+      console.warn('Code128 raw renderer fallback:', e);
+    }
+  }
+
+  // FALLBACK CHO CÁC SYMBOLOGY KHÁC HOẶC KHI RAW KHÔNG KHẢ DỤNG
   try {
+    const scale = options?.mag || 2;
+    const hasQuiet = options?.quietMargins !== false;
+    const paddingWidth = hasQuiet ? 10 : 0;
+    const barHeight = options?.barHeightMm || options?.height || 20;
+
     bwipjs.toCanvas(canvas, {
       bcid,
       text: formattedText,
-      scale: options?.mag || 2,
-      height: options?.height || 15,
+      scale,
+      height: barHeight,
       includetext: options?.includetext !== false,
       textxalign: 'center',
-      paddingwidth: 2,
-      paddingheight: 2
+      paddingwidth: paddingWidth,
+      paddingheight: 1,
+      monochrome: true
     });
+
     return canvas.toDataURL('image/png');
   } catch (err) {
-    // Return placeholder canvas on error
     const ctx = canvas.getContext('2d');
     if (ctx) {
       canvas.width = 150;

@@ -9,7 +9,11 @@ import {
 } from "@claritysoft/ciff-engine";
 import { FieldItemProps } from "../../types/canvas";
 import { isTimeField, formatTime } from "../../lib/timeFormatter";
-import { isDateField, formatDate, getOffsetDaysForDateConfig } from "../../lib/dateFormatter";
+import {
+  isDateField,
+  formatDate,
+  getOffsetDaysForDateConfig,
+} from "../../lib/dateFormatter";
 
 export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   field,
@@ -34,7 +38,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   useEffect(() => {
     if (!isTime) return;
     const interval = setInterval(() => {
-      setTick(t => t + 1);
+      setTick((t) => t + 1);
     }, 1000);
     return () => clearInterval(interval);
   }, [isTime]);
@@ -152,7 +156,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
 
       {field.type === "BARCODE" ? (
         <div
-          className={`w-full h-full flex flex-col items-center justify-center p-0.5 ${
+          className={`w-full h-full flex flex-col items-center justify-center ${
             isOutOfBounds ? "border border-red-500" : ""
           }`}
         >
@@ -160,9 +164,10 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
             <img
               src={barcodeImage}
               alt={field.name}
-              className={`w-full h-full object-contain pointer-events-none ${
+              className={`w-full h-full object-fill pointer-events-none ${
                 isOutOfBounds ? "sepia hue-rotate-[-50deg] saturate-[300%]" : ""
               }`}
+              style={{ imageRendering: "pixelated" }}
             />
           ) : (
             <div
@@ -203,21 +208,32 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
                   tf.timeConfig.format || "HH:mm",
                   tf.timeConfig.separator || "Colon(:)",
                   tf.timeConfig.customFormat,
-                  tf.timeConfig.isAdvanced ? tf.timeConfig.selectedTokens : undefined
+                  tf.timeConfig.isAdvanced
+                    ? tf.timeConfig.selectedTokens
+                    : undefined,
                 )
               : isDate && tf.dateConfig
-                ? (tf.dateConfig.dateType === 'User Entered Date' && tf.content
-                    ? tf.content
-                    : formatDate(
-                        new Date(),
-                        tf.dateConfig.format || "dd MM yyyy",
-                        tf.dateConfig.separator || "Space( )",
-                        tf.dateConfig.customFormat,
-                        getOffsetDaysForDateConfig(tf.dateConfig, customCalculations),
-                        tf.dateConfig.isAdvanced ? tf.dateConfig.selectedTokens : undefined
-                      ))
+                ? tf.dateConfig.dateType === "User Entered Date" && tf.content
+                  ? tf.content
+                  : formatDate(
+                      new Date(),
+                      tf.dateConfig.format || "dd MM yyyy",
+                      tf.dateConfig.separator || "Space( )",
+                      tf.dateConfig.customFormat,
+                      getOffsetDaysForDateConfig(
+                        tf.dateConfig,
+                        customCalculations,
+                      ),
+                      tf.dateConfig.isAdvanced
+                        ? tf.dateConfig.selectedTokens
+                        : undefined,
+                    )
                 : isPrice && tf.priceConfig
-                  ? (tf.content || formatPriceValue(tf.priceConfig.defaultText || "0", tf.priceConfig))
+                  ? tf.content ||
+                    formatPriceValue(
+                      tf.priceConfig.defaultText || "0",
+                      tf.priceConfig,
+                    )
                   : tf.content;
 
           return (

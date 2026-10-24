@@ -20,8 +20,15 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
           const bf = f as BarcodeField;
           urls[bf.id] = await renderBarcodeDataUrl(bf.symbology, bf.dataContent, {
             mag: bf.mag,
-            height: Math.round(bf.barHeightDots / 3.2),
-            includetext: bf.humanReadable
+            magPercent: bf.magPercent !== undefined ? bf.magPercent : 25.0,
+            barHeightMm: bf.barHeightMm !== undefined ? bf.barHeightMm : (bf.barHeightDots ? bf.barHeightDots / 8 : 6.0),
+            widthMm: bf.widthMm,
+            heightMm: bf.heightMm,
+            includetext: bf.humanReadable !== false,
+            bearerBars: bf.bearerBars,
+            bearerBox: bf.bearerBox,
+            hGauges: bf.hGauges,
+            quietMargins: bf.quietMargins
           });
         }
       }

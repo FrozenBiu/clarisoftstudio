@@ -233,6 +233,17 @@ export interface BarcodeField extends BaseField {
   humanReadable: boolean;
   humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
   dataContent: string;
+  // Các tuỳ chọn mở rộng cho Secondary Barcode (Code128, etc.) theo chuẩn CLARiSOFT:
+  barcodeType?: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database';
+  magPercent?: number; // % độ phóng đại (ví dụ: 25.0)
+  barHeightMm?: number; // Chiều cao vạch theo mm (ví dụ: 10.00)
+  bearerBars?: boolean; // Khung thanh ngang trên và dưới
+  bearerBox?: boolean; // Khung hộp chữ nhật bao quanh toàn bộ
+  hGauges?: boolean; // Vạch chữ H ở lề
+  quietMargins?: boolean; // Vùng trống hai bên (mặc định: true)
+  autoCheckDigit?: boolean; // Tự tính check digit (mặc định: true)
+  mergeConfig?: MergeFieldConfig; // Dữ liệu ghép trường khi barcodeType === 'Merge Field'
+  ean128Config?: import('./ean128-helper').Ean128Config; // Cấu hình EAN128 GS1 Application Identifiers
 }
 
 export interface GraphicField extends BaseField {

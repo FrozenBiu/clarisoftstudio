@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CiffField,
   TextField,
@@ -7,7 +7,12 @@ import {
   getDefaultCounterConfig,
   formatCounterInitialValue,
   getDefaultPriceConfig,
-  formatPricePreview
+  formatPricePreview,
+  getDefaultCode128Config,
+  calculateCode128Bounds,
+  getDefaultEan128Config,
+  calculateEan128Bounds,
+  buildEan128Data,
 } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../lib/coderProfiles';
 import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
@@ -15,6 +20,7 @@ import { generateNextFieldName } from '../lib/fieldUtils';
 import { formatTime } from '../lib/timeFormatter';
 import { formatDate } from '../lib/dateFormatter';
 import { toast } from 'sonner';
+import { SelectBarcodeSymbologyModal, SecondaryBarcodeSymbology } from './modals/SelectBarcodeSymbologyModal';
 
 interface ToolbarProps {
   onAddField: (field: CiffField) => void;
@@ -37,12 +43,100 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   coderModel,
   existingFields = []
 }) => {
+  const [isSymbologyModalOpen, setIsSymbologyModalOpen] = useState(false);
+
   const guardAdd = (fn: () => void) => {
     if (!hasDocument) {
       toast.info('Vui lòng tạo mới bản tin (Ctrl+N) hoặc mở bản tin trước.');
       return;
     }
     fn();
+  };
+
+  const handleSelectSymbology = (symbology: SecondaryBarcodeSymbology) => {
+    if (symbology === 'Code128') {
+      const defaults = getDefaultCode128Config();
+      const bounds = calculateCode128Bounds(
+        defaults.dataContent,
+        defaults.magPercent,
+        defaults.barHeightMm,
+        defaults.humanReadable,
+        defaults.bearerBars,
+        defaults.bearerBox,
+        defaults.hGauges,
+        defaults.quietMargins
+      );
+
+      const f: BarcodeField = {
+        id: `BC_SEC_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: 'BARCODE',
+        barcodeType: defaults.barcodeType,
+        symbology: 'Code128',
+        xMm: 5.0,
+        yMm: 10.0,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        rotation: 0,
+        mag: 2,
+        magPercent: defaults.magPercent,
+        barHeightMm: defaults.barHeightMm,
+        barHeightDots: Math.round(defaults.barHeightMm * 8),
+        humanReadable: defaults.humanReadable,
+        humanReadablePos: 'BELOW',
+        dataContent: defaults.dataContent,
+        bearerBars: defaults.bearerBars,
+        bearerBox: defaults.bearerBox,
+        hGauges: defaults.hGauges,
+        quietMargins: defaults.quietMargins,
+        autoCheckDigit: defaults.autoCheckDigit,
+      };
+      onAddField(f);
+      toast.success('Đã thêm mã vạch phụ Code128');
+    } else if (symbology === 'EAN128') {
+      const eanConfig = getDefaultEan128Config();
+      const built = buildEan128Data(eanConfig, existingFields);
+      const magPercent = 25.0;
+      const barHeightMm = 6.0;
+      const quietMargins = false;
+      const bounds = calculateEan128Bounds(
+        eanConfig,
+        magPercent,
+        barHeightMm,
+        true,
+        false,
+        false,
+        false,
+        quietMargins
+      );
+
+      const f: BarcodeField = {
+        id: `BC_EAN_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: 'BARCODE',
+        symbology: 'EAN128',
+        xMm: 5.0,
+        yMm: 10.0,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        rotation: 0,
+        mag: 2,
+        magPercent,
+        barHeightMm,
+        barHeightDots: Math.round(barHeightMm * 8),
+        humanReadable: true,
+        humanReadablePos: 'BELOW',
+        dataContent: built.humanReadableText,
+        ean128Config: eanConfig,
+        bearerBars: false,
+        bearerBox: false,
+        hGauges: false,
+        quietMargins,
+        autoCheckDigit: true,
+      };
+      onAddField(f);
+      toast.success('Đã thêm mã vạch phụ EAN128 (GS1-128)');
+    }
   };
 
   const createTextParams = (content: string) => {
@@ -242,23 +336,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addSecondaryBarcode = () => {
     guardAdd(() => {
-      const f: BarcodeField = {
-        id: `BC_SEC_${Date.now().toString().slice(-4)}`,
-        name: generateNextFieldName(existingFields),
-        type: 'BARCODE',
-        xMm: 5.0,
-        yMm: 52.0,
-        widthMm: 35.0,
-        heightMm: 12.0,
-        rotation: 0,
-        symbology: 'Code128',
-        mag: 2,
-        barHeightDots: 45,
-        humanReadable: true,
-        humanReadablePos: 'BELOW',
-        dataContent: 'LOT20261018'
-      };
-      onAddField(f);
+      setIsSymbologyModalOpen(true);
     });
   };
 
@@ -513,6 +591,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Rich Text</span>
         </button>
       </div>
+
+      <SelectBarcodeSymbologyModal
+        isOpen={isSymbologyModalOpen}
+        onClose={() => setIsSymbologyModalOpen(false)}
+        onSelect={handleSelectSymbology}
+      />
     </aside>
   );
 };

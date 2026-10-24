@@ -167,6 +167,16 @@ export interface BarcodeField extends BaseField {
     humanReadable: boolean;
     humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
     dataContent: string;
+    barcodeType?: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database';
+    magPercent?: number;
+    barHeightMm?: number;
+    bearerBars?: boolean;
+    bearerBox?: boolean;
+    hGauges?: boolean;
+    quietMargins?: boolean;
+    autoCheckDigit?: boolean;
+    mergeConfig?: MergeFieldConfig;
+    ean128Config?: import('./ean128-helper').Ean128Config;
 }
 export interface GraphicField extends BaseField {
     type: 'GRAPHIC';

@@ -195,7 +195,7 @@ export const AdvancedTimeBuilderModal: React.FC<AdvancedTimeBuilderModalProps> =
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.4)] rounded-sm w-[530px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.4)] rounded-lg w-[530px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
       >
         {/* Title Bar */}
         <div

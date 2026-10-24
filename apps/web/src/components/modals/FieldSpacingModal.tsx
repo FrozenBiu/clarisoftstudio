@@ -31,7 +31,7 @@ export const FieldSpacingModal: React.FC<FieldSpacingModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
-      <div className="w-[320px] bg-[#f0f0f0] border border-slate-400 rounded shadow-2xl overflow-hidden font-sans text-xs select-none">
+      <div className="w-[320px] bg-[#f0f0f0] border border-slate-400 rounded-lg shadow-2xl overflow-hidden font-sans text-xs select-none">
         {/* Title Bar */}
         <div className="flex items-center justify-between px-3 py-1.5 bg-[#e2e8f0] border-b border-slate-300">
           <span className="font-semibold text-slate-800 text-[13px]">Field spacing</span>

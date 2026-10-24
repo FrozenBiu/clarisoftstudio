@@ -222,7 +222,7 @@ export const FilePropertiesModal: React.FC<FilePropertiesModalProps> = ({
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800 text-[12px]"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-lg w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800 text-[12px]"
       >
         {/* Title Bar - Drag handle, màu sắc đồng bộ các hộp thoại CLARiSOFT */}
         <div

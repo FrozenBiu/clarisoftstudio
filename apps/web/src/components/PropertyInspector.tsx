@@ -1544,9 +1544,16 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         {/* Barcode Specific Settings */}
         {field.type === "BARCODE" && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-              Thuộc Tính Mã Vạch
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Thuộc Tính Mã Vạch
+              </label>
+              {(field as BarcodeField).symbology === 'Code128' && (
+                <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 font-semibold rounded">
+                  Code128
+                </span>
+              )}
+            </div>
 
             <div>
               <span className="text-[12px] text-slate-600 block mb-1">
@@ -1590,22 +1597,76 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[13px] text-slate-700 font-medium">
-                Chữ người đọc (Human Readable)
-              </span>
-              <input
-                type="checkbox"
-                checked={(field as BarcodeField).humanReadable}
-                onChange={(e) =>
-                  onChange({
-                    ...field,
-                    humanReadable: e.target.checked,
-                  } as BarcodeField)
-                }
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-              />
-            </div>
+            {(field as BarcodeField).symbology === 'EAN128' ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <span className="text-slate-500 block text-[11px]">Độ phóng đại:</span>
+                    <span className="font-semibold text-slate-800 font-mono">
+                      {((field as BarcodeField).magPercent || 25.0).toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <span className="text-slate-500 block text-[11px]">Chiều cao vạch:</span>
+                    <span className="font-semibold text-slate-800 font-mono">
+                      {((field as BarcodeField).barHeightMm || 6.0).toFixed(2)} mm
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenModal}
+                  className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
+                  <span>EAN128 Properties</span>
+                </button>
+              </>
+            ) : (field as BarcodeField).symbology === 'Code128' ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <span className="text-slate-500 block text-[11px]">Độ phóng đại:</span>
+                    <span className="font-semibold text-slate-800 font-mono">
+                      {((field as BarcodeField).magPercent || 16.7).toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                    <span className="text-slate-500 block text-[11px]">Chiều cao vạch:</span>
+                    <span className="font-semibold text-slate-800 font-mono">
+                      {((field as BarcodeField).barHeightMm || 5.17).toFixed(2)} mm
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenModal}
+                  className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Code128 Properties</span>
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[13px] text-slate-700 font-medium">
+                  Chữ người đọc (Human Readable)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={(field as BarcodeField).humanReadable}
+                  onChange={(e) =>
+                    onChange({
+                      ...field,
+                      humanReadable: e.target.checked,
+                    } as BarcodeField)
+                  }
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

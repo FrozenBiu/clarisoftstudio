@@ -18,7 +18,9 @@ import {
   CounterStartValueMode,
   PriceFieldConfig,
   PricePromptValue,
-  PriceCurrencyMode
+  PriceCurrencyMode,
+  BarcodeSymbology,
+  MergeFieldConfig
 } from './types';
 import { CiffConverter } from './converter';
 import {
@@ -36,6 +38,14 @@ import {
   priceToMinorUnits,
   minorUnitsToPrice
 } from './price-helper';
+import {
+  buildEan128Data,
+  getDefaultEan128Config,
+  getEan128AiDef,
+  Ean128SelectedAiItem,
+  Ean128Config,
+  parseEan128ConfigFromObjects
+} from './ean128-helper';
 
 function extractString(val: any): string {
   if (val === undefined || val === null) return '';
@@ -650,30 +660,128 @@ export class CiffSerializer {
 
       if (field.type === 'BARCODE') {
         const bf = field as BarcodeField;
+        const isCode128 = !bf.symbology || bf.symbology === 'Code128';
+        const isEan128 = bf.symbology === 'EAN128';
+        const isMerge = bf.barcodeType === 'Merge Field' && bf.mergeConfig?.sourceFieldIds?.length;
+
+        let dataNode: any;
+        let calcDataString = bf.dataContent || '';
+
+        if (isEan128) {
+          const eanConfig = bf.ean128Config || getDefaultEan128Config();
+          const built = buildEan128Data(eanConfig, allFieldsForOffsets);
+          calcDataString = built.calcData;
+
+          const objs = built.dataObjects.map((dObj, idx) => {
+            const obj: any = {
+              '@_Reference': '',
+              DataType: dObj.dataType,
+              Default: { '__cdata': dObj.defaultValue }
+            };
+            if (idx > 0) {
+              obj['@_Index'] = String(idx);
+            }
+            if (dObj.srcFieldName) {
+              obj.SrcField = { '@_SrcFieldName': dObj.srcFieldName };
+            }
+            return obj;
+          });
+          dataNode = { Object: objs };
+        } else if (isMerge) {
+          const objs = bf.mergeConfig!.sourceFieldIds.map((srcId, idx) => {
+            const srcField = allFieldsForOffsets.find((fld) => fld.id === srcId || fld.name === srcId);
+            const srcName = srcField ? srcField.name : srcId;
+            const srcContent = (srcField && 'content' in srcField ? (srcField as any).content : '') || srcName;
+            const obj: any = {
+              '@_Reference': '',
+              DataType: 5,
+              Default: { '__cdata': srcContent },
+              SrcField: { '@_SrcFieldName': srcName }
+            };
+            if (idx > 0) {
+              obj['@_Index'] = String(idx);
+            }
+            return obj;
+          });
+          dataNode = { Object: objs };
+        } else {
+          dataNode = {
+            Object: {
+              '@_Reference': '',
+              DataType: 0,
+              Default: { '__cdata': bf.dataContent || '' }
+            }
+          };
+        }
+
+        const magVal = Math.round(
+          bf.magPercent ? bf.magPercent * 10 : (bf.mag ? bf.mag * 83.3 : 250)
+        );
+        const bcHVal = Math.round(
+          bf.barHeightMm !== undefined
+            ? bf.barHeightMm * 100
+            : (bf.barHeightDots ? bf.barHeightDots * 8.47 : 617)
+        );
+
+        const barcodeNode: any = {
+          Mag: magVal,
+          BcH: bcHVal,
+          HR: {
+            ...(bf.humanReadable !== false ? { HRDisplayed: 1 } : {}),
+            HRFont: {
+              Family: 'DontCare',
+              Pitch: 20
+            }
+          },
+          CheckDigit: 1
+        };
+
+        if (bf.quietMargins === false) {
+          barcodeNode.QuietMargin = 0;
+        }
+
+        if (isEan128) {
+          const eanNode: any = {
+            IntelligentEan128: 1,
+            LegacyC128Enc: 0
+          };
+          if (bf.bearerBars) {
+            eanNode.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            eanNode.BearerBox = 1;
+          }
+          if (bf.hGauges) {
+            eanNode.HGauge = 1;
+          }
+          barcodeNode.EAN128 = eanNode;
+        } else if (isCode128) {
+          const c128Node: any = {};
+          if (bf.bearerBars) {
+            c128Node.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            c128Node.BearerBox = 1;
+          }
+          if (bf.hGauges) {
+            c128Node.HGauge = 1;
+          }
+          barcodeNode.Code128 = c128Node;
+        } else if (bf.symbology) {
+          barcodeNode[bf.symbology] = {};
+        }
+
         return {
           '@_Name': fieldName,
           FldType: 'Barcode',
+          ...(isCode128 || isEan128 ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
           ...(bf.nonPrinted ? { Displayed: 0 } : {}),
           X: xHMM,
           Y: yHMM,
           W: wHMM,
           H: hHMM,
           Ln: 1,
-          CalcData: { '__cdata': bf.dataContent },
-          Data: {
-            Object: {
-              '@_Reference': '',
-              DataType: 0,
-              Default: { '__cdata': bf.dataContent }
-            }
-          },
-          Barcode: {
-            Symbology: bf.symbology || 'Code128',
-            Mag: bf.mag || 2,
-            BcH: bf.barHeightDots || 50,
-            HR: bf.humanReadable ? 1 : 0,
-            HRPos: bf.humanReadablePos === 'ABOVE' ? 'Above' : 'Below'
-          }
+          CalcData: { '__cdata': calcDataString },
+          Data: dataNode,
+          Barcode: barcodeNode
         };
       }
 
@@ -1045,7 +1153,115 @@ export class CiffSerializer {
       // Xử lý Barcode
       if (fldType === 'Barcode' || f.Barcode) {
         const bc = f.Barcode || {};
-        const content = extractString(f.CalcData) || extractString(f.Data?.Object?.Default) || extractString(f.Data?.Fixed) || '';
+        const dataNode = f.Data || {};
+        let content = extractString(f.CalcData) || '';
+
+        // Xác định symbology
+        let symbology: BarcodeSymbology = 'Code128';
+        if (bc.EAN128 !== undefined) {
+          symbology = 'EAN128';
+        } else if (bc.Code128 !== undefined || f.CLSID === '{43C2458C-D5B0-11D4-800A-005004D10645}') {
+          symbology = 'Code128';
+        } else if (bc.ITF !== undefined) {
+          symbology = 'ITF';
+        } else if (bc.PDF417 !== undefined) {
+          symbology = 'PDF417';
+        } else if (bc.EAN13 !== undefined) {
+          symbology = 'EAN13';
+        } else if (bc.EAN8 !== undefined) {
+          symbology = 'EAN8';
+        } else if (bc.UPCA !== undefined) {
+          symbology = 'UPCA';
+        } else if (bc.UPCE !== undefined) {
+          symbology = 'UPCE';
+        } else if (bc.Code39 !== undefined) {
+          symbology = 'Code39';
+        } else if (bc.DataMatrix !== undefined) {
+          symbology = 'DataMatrix';
+        } else if (bc.QR !== undefined) {
+          symbology = 'QR';
+        } else if (bc.Symbology) {
+          symbology = bc.Symbology;
+        }
+
+        // Tỷ lệ phóng đại (Mag)
+        const rawMag = Number(bc.Mag || 250);
+        let magPercent = 25.0;
+        let mag = 2;
+        if (rawMag > 20) {
+          magPercent = rawMag / 10;
+          mag = Math.max(1, Math.round(magPercent / 12.5));
+        } else {
+          mag = rawMag;
+          magPercent = mag * 12.5;
+        }
+
+        // Chiều cao vạch (BcH)
+        const rawBcH = Number(bc.BcH || 617);
+        let barHeightMm = 10.0;
+        let barHeightDots = 118;
+        if (rawBcH > 80) {
+          barHeightMm = rawBcH / 100;
+          barHeightDots = Math.round(CiffConverter.mmToDots(barHeightMm, dpi));
+        } else {
+          barHeightDots = rawBcH;
+          barHeightMm = CiffConverter.dotsToMm(barHeightDots, dpi);
+        }
+
+        // Human readable
+        const hrObj = bc.HR;
+        const humanReadable =
+          hrObj?.HRDisplayed === '1' ||
+          hrObj?.HRDisplayed === 1 ||
+          hrObj === '1' ||
+          hrObj === 1;
+
+        // Quiet Margin (nếu QuietMargin = 0 thì là false, ngược lại mặc định true)
+        const quietMargins = bc.QuietMargin !== '0' && bc.QuietMargin !== 0;
+
+        // Các thuộc tính viền Code128 / EAN128
+        const c128 = bc.Code128 || {};
+        const eanNode = bc.EAN128 || {};
+        const bearerBars =
+          c128.BearerBars === '1' || c128.BearerBars === 1 || eanNode.BearerBars === '1' || eanNode.BearerBars === 1;
+        const bearerBox =
+          c128.BearerBox === '1' || c128.BearerBox === 1 || eanNode.BearerBox === '1' || eanNode.BearerBox === 1;
+        const hGauges =
+          c128.HGauge === '1' || c128.HGauge === 1 || eanNode.HGauge === '1' || eanNode.HGauge === 1;
+
+        // Kiểm tra Merge Field (Data.Object là mảng hoặc có DataType = 5 / SrcField)
+        let barcodeType: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database' = 'Fixed Text';
+        let mergeConfig: MergeFieldConfig | undefined;
+        let ean128Config: Ean128Config | undefined;
+
+        const rawObjs = dataNode.Object;
+        if (symbology === 'EAN128') {
+          ean128Config = parseEan128ConfigFromObjects(rawObjs);
+          if (!ean128Config.items || ean128Config.items.length === 0) {
+            ean128Config = getDefaultEan128Config();
+          }
+          const built = buildEan128Data(ean128Config);
+          content = built.humanReadableText;
+        } else if (rawObjs) {
+          const objArr = Array.isArray(rawObjs) ? rawObjs : [rawObjs];
+          const isMerge = objArr.some((o: any) => o.DataType === 5 || o.DataType === '5' || o.SrcField);
+          if (isMerge) {
+            barcodeType = 'Merge Field';
+            const sourceFieldIds: string[] = [];
+            objArr.forEach((o: any) => {
+              const srcName = o.SrcField?.['@_SrcFieldName'] || o.SrcField?.SrcFieldName || o['@_SrcFieldName'];
+              if (srcName) sourceFieldIds.push(srcName);
+            });
+            mergeConfig = { sourceFieldIds };
+          }
+          if (!content) {
+            content = objArr.map((o: any) => extractString(o.Default) || '').join('');
+          }
+        }
+        if (!content) {
+          content = extractString(f.Data?.Fixed) || (symbology === 'EAN128' ? '(01)05012345123455' : 'Code128');
+        }
+
         return {
           id,
           name,
@@ -1056,11 +1272,20 @@ export class CiffSerializer {
           heightMm,
           rotation,
           nonPrinted: isNonPrinted,
-          symbology: bc.Symbology || 'Code128',
-          mag: Number(bc.Mag || 2),
-          barHeightDots: Number(bc.BcH || 50),
-          humanReadable: bc.HR === '1' || bc.HR === 1,
-          humanReadablePos: bc.HRPos === 'Above' ? 'ABOVE' : 'BELOW',
+          symbology,
+          mag,
+          magPercent,
+          barHeightMm,
+          barHeightDots,
+          humanReadable,
+          humanReadablePos: 'BELOW',
+          bearerBars,
+          bearerBox,
+          hGauges,
+          quietMargins,
+          barcodeType,
+          mergeConfig,
+          ean128Config,
           dataContent: content
         } as BarcodeField;
       }

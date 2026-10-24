@@ -10,7 +10,10 @@ import {
   DateSeparatorType,
   DateFieldType,
   DateOffsetUnit,
+  calculateCode128Bounds,
 } from "@claritysoft/ciff-engine";
+import { Code128PropertiesTab } from "./Code128PropertiesTab";
+import { Ean128PropertiesTab } from "./Ean128PropertiesTab";
 import { isCijCoder } from "../../lib/coderProfiles";
 import {
   CIJ_FONTS,
@@ -204,6 +207,8 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     !isPrice;
   const isTextOrTime = isText || isTime || isDate || isCounter || isPrice;
   const isBarcode = draftField.type === "BARCODE";
+  const isCode128 = isBarcode && (draftField as BarcodeField)?.symbology === "Code128";
+  const isEan128 = isBarcode && (draftField as BarcodeField)?.symbology === "EAN128";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
   const updateTimeField = (
@@ -547,7 +552,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[520px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-lg w-[520px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
       >
         {/* Title Bar - Drag handle */}
         <div
@@ -566,7 +571,11 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     : isText
                       ? "Text Properties"
                       : isBarcode
-                        ? "Barcode Properties"
+                        ? isEan128
+                          ? "EAN128 Properties"
+                          : isCode128
+                            ? "Code128 Properties"
+                            : "Barcode Properties"
                         : "Graphic Properties"}
           </span>
           <button
@@ -614,7 +623,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
-              Barcode
+              {isEan128 ? "EAN128" : isCode128 ? "Code128" : "Barcode"}
             </button>
           )}
 
@@ -2014,103 +2023,118 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
           {/* BARCODE TAB */}
           {activeTab === "barcode" && isBarcode && (
-            <div className="space-y-3">
-              <div>
-                <span className="text-slate-600 text-xs block mb-1">
-                  Dữ liệu mã vạch (Data Content)
-                </span>
-                <input
-                  type="text"
-                  value={(draftField as BarcodeField).dataContent}
-                  onChange={(e) =>
-                    setDraftField({
-                      ...draftField,
-                      dataContent: e.target.value,
-                    } as BarcodeField)
-                  }
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
-                />
-              </div>
-
-              <div>
-                <span className="text-slate-600 text-xs block mb-1">
-                  Loại mã vạch (Symbology)
-                </span>
-                <select
-                  value={(draftField as BarcodeField).symbology}
-                  onChange={(e) =>
-                    setDraftField({
-                      ...draftField,
-                      symbology: e.target.value as any,
-                    } as BarcodeField)
-                  }
-                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
-                >
-                  <option value="Code128">Code 128 (GS1-128)</option>
-                  <option value="EAN13">EAN-13 (Bán lẻ GTIN-13)</option>
-                  <option value="EAN8">EAN-8</option>
-                  <option value="UPCA">UPC-A</option>
-                  <option value="Code39">Code 39</option>
-                  <option value="ITF">ITF-14 (Thùng carton)</option>
-                  <option value="DataMatrix">
-                    GS1 DataMatrix (2D Dược phẩm)
-                  </option>
-                  <option value="QR">QR Code</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+            isEan128 ? (
+              <Ean128PropertiesTab
+                field={draftField as BarcodeField}
+                onChange={(updated) => setDraftField(updated)}
+                existingFields={existingFields}
+              />
+            ) : isCode128 ? (
+              <Code128PropertiesTab
+                field={draftField as BarcodeField}
+                onChange={(updated) => setDraftField(updated)}
+                existingFields={existingFields}
+                onOpenMerger={() => setIsMergerOpen(true)}
+              />
+            ) : (
+              <div className="space-y-3">
                 <div>
                   <span className="text-slate-600 text-xs block mb-1">
-                    Độ phóng đại (Mag)
+                    Dữ liệu mã vạch (Data Content)
                   </span>
                   <input
-                    type="number"
-                    min={1}
-                    max={6}
-                    value={(draftField as BarcodeField).mag || 2}
+                    type="text"
+                    value={(draftField as BarcodeField).dataContent}
                     onChange={(e) =>
                       setDraftField({
                         ...draftField,
-                        mag: parseInt(e.target.value) || 2,
+                        dataContent: e.target.value,
                       } as BarcodeField)
                     }
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono text-slate-800"
                   />
                 </div>
+
                 <div>
                   <span className="text-slate-600 text-xs block mb-1">
-                    Chiều cao vạch (Dots)
+                    Loại mã vạch (Symbology)
                   </span>
-                  <input
-                    type="number"
-                    value={(draftField as BarcodeField).barHeightDots || 50}
+                  <select
+                    value={(draftField as BarcodeField).symbology}
                     onChange={(e) =>
                       setDraftField({
                         ...draftField,
-                        barHeightDots: parseInt(e.target.value) || 50,
+                        symbology: e.target.value as any,
                       } as BarcodeField)
                     }
-                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
-                  />
+                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800"
+                  >
+                    <option value="Code128">Code 128 (GS1-128)</option>
+                    <option value="EAN13">EAN-13 (Bán lẻ GTIN-13)</option>
+                    <option value="EAN8">EAN-8</option>
+                    <option value="UPCA">UPC-A</option>
+                    <option value="Code39">Code 39</option>
+                    <option value="ITF">ITF-14 (Thùng carton)</option>
+                    <option value="DataMatrix">
+                      GS1 DataMatrix (2D Dược phẩm)
+                    </option>
+                    <option value="QR">QR Code</option>
+                  </select>
                 </div>
-              </div>
 
-              <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 pt-1">
-                <input
-                  type="checkbox"
-                  checked={(draftField as BarcodeField).humanReadable}
-                  onChange={(e) =>
-                    setDraftField({
-                      ...draftField,
-                      humanReadable: e.target.checked,
-                    } as BarcodeField)
-                  }
-                  className="w-3.5 h-3.5 text-blue-600 rounded"
-                />
-                In dòng số người đọc được (Human Readable text)
-              </label>
-            </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Độ phóng đại (Mag)
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      value={(draftField as BarcodeField).mag || 2}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          mag: parseInt(e.target.value) || 2,
+                        } as BarcodeField)
+                      }
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-slate-600 text-xs block mb-1">
+                      Chiều cao vạch (Dots)
+                    </span>
+                    <input
+                      type="number"
+                      value={(draftField as BarcodeField).barHeightDots || 50}
+                      onChange={(e) =>
+                        setDraftField({
+                          ...draftField,
+                          barHeightDots: parseInt(e.target.value) || 50,
+                        } as BarcodeField)
+                      }
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 pt-1">
+                  <input
+                    type="checkbox"
+                    checked={(draftField as BarcodeField).humanReadable}
+                    onChange={(e) =>
+                      setDraftField({
+                        ...draftField,
+                        humanReadable: e.target.checked,
+                      } as BarcodeField)
+                    }
+                    className="w-3.5 h-3.5 text-blue-600 rounded"
+                  />
+                  In dòng số người đọc được (Human Readable text)
+                </label>
+              </div>
+            )
           )}
 
           {/* GENERAL TAB (Screenshot 7_3) */}
@@ -2181,17 +2205,21 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     </span>
                     <input
                       type="number"
-                      step="0.1"
+                      step="0.01"
                       value={draftField.widthMm}
-                      readOnly={isTextOrTime}
-                      disabled={isTextOrTime}
+                      readOnly={isTextOrTime || isBarcode}
+                      disabled={isTextOrTime || isBarcode}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
                           widthMm: parseFloat(e.target.value) || 1,
                         })
                       }
-                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isTextOrTime ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
+                        isTextOrTime || isBarcode
+                          ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                          : "bg-white"
+                      }`}
                     />
                   </div>
                   <div>
@@ -2200,17 +2228,21 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     </span>
                     <input
                       type="number"
-                      step="0.1"
+                      step="0.01"
                       value={draftField.heightMm}
-                      readOnly={isTextOrTime}
-                      disabled={isTextOrTime}
+                      readOnly={isTextOrTime || isBarcode}
+                      disabled={isTextOrTime || isBarcode}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
                           heightMm: parseFloat(e.target.value) || 1,
                         })
                       }
-                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${isTextOrTime ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
+                        isTextOrTime || isBarcode
+                          ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                          : "bg-white"
+                      }`}
                     />
                   </div>
                 </div>
@@ -2327,36 +2359,66 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
         allFields={existingFields}
         onClose={() => setIsMergerOpen(false)}
         onConfirm={(selectedSourceIds) => {
-          const tf = draftField as TextField;
           const newMergeConfig = { sourceFieldIds: selectedSourceIds };
-          const evaluated = evaluateMergeField(
-            { ...tf, textCategory: "Merge Field", mergeConfig: newMergeConfig },
-            existingFields,
-          );
-          const isCij = isCijCoder(coderModel);
-          const currentFont =
-            tf.fontFace || (isCij ? "5 high International" : "Arial");
-          const currentPtOrDots = isCij
-            ? tf.fontSizeDots || 5
-            : tf.fontSizePt || 11;
-          const bounds = calculateFieldTextBounds(
-            evaluated,
-            currentFont,
-            currentPtOrDots,
-            isCij,
-            !!tf.bold,
-          );
+          if (draftField.type === "BARCODE") {
+            const bf = draftField as BarcodeField;
+            const evaluated = evaluateMergeField(
+              { ...bf, textCategory: "Merge Field" as any, mergeConfig: newMergeConfig } as any,
+              existingFields,
+            );
+            const mag = bf.magPercent !== undefined ? bf.magPercent : 16.7;
+            const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.17;
+            const hr = bf.humanReadable !== undefined ? bf.humanReadable : true;
+            const qm = bf.quietMargins !== undefined ? bf.quietMargins : true;
+            const bounds = calculateCode128Bounds(
+              evaluated,
+              mag,
+              barHeight,
+              hr,
+              !!bf.bearerBars,
+              !!bf.bearerBox,
+              !!bf.hGauges,
+              qm
+            );
+            setDraftField({
+              ...bf,
+              barcodeType: "Merge Field",
+              mergeConfig: newMergeConfig,
+              dataContent: evaluated,
+              widthMm: bounds.widthMm,
+              heightMm: bounds.heightMm,
+            } as BarcodeField);
+          } else {
+            const tf = draftField as TextField;
+            const evaluated = evaluateMergeField(
+              { ...tf, textCategory: "Merge Field", mergeConfig: newMergeConfig },
+              existingFields,
+            );
+            const isCij = isCijCoder(coderModel);
+            const currentFont =
+              tf.fontFace || (isCij ? "5 high International" : "Arial");
+            const currentPtOrDots = isCij
+              ? tf.fontSizeDots || 5
+              : tf.fontSizePt || 11;
+            const bounds = calculateFieldTextBounds(
+              evaluated,
+              currentFont,
+              currentPtOrDots,
+              isCij,
+              !!tf.bold,
+            );
 
-          setDraftField({
-            ...tf,
-            textCategory: "Merge Field",
-            mergeConfig: newMergeConfig,
-            content: evaluated,
-            defaultText: evaluated,
-            widthMm: bounds.widthMm,
-            heightMm: bounds.heightMm,
-            ...(isCij ? { fontSizeDots: bounds.dots } : {}),
-          });
+            setDraftField({
+              ...tf,
+              textCategory: "Merge Field",
+              mergeConfig: newMergeConfig,
+              content: evaluated,
+              defaultText: evaluated,
+              widthMm: bounds.widthMm,
+              heightMm: bounds.heightMm,
+              ...(isCij ? { fontSizeDots: bounds.dots } : {}),
+            });
+          }
         }}
       />
 
