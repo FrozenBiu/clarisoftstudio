@@ -691,6 +691,23 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                               </option>
                             ))}
                       </select>
+
+                      <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                        <input
+                          type="checkbox"
+                          disabled={isCij}
+                          checked={!isCij && !!tf.bold}
+                          onChange={(e) =>
+                            handleFontOrStyleChange(
+                              undefined,
+                              undefined,
+                              e.target.checked,
+                            )
+                          }
+                          className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                        />
+                        <span>Bold</span>
+                      </label>
                     </div>
 
                     <div>
@@ -716,30 +733,17 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                       )}
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleFontOrStyleChange(undefined, undefined, !tf.bold)}
-                      className={`px-3 py-1 text-xs font-bold rounded border ${
-                        tf.bold
-                          ? "bg-blue-600 text-white border-blue-700"
-                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
-                      }`}
-                    >
-                      B (In đậm)
-                    </button>
-                  </div>
                 </div>
               );
             })()}
 
             <button
+              type="button"
               onClick={onOpenModal}
-              className="w-full py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded font-medium text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+              className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
             >
-              <Sliders className="w-3.5 h-3.5" />
-              Chỉnh sửa thuộc tính Price Properties
+              <Sliders className="w-3.5 h-3.5 text-slate-500" />
+              <span>Price Properties</span>
             </button>
           </div>
         )}

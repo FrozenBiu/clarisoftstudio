@@ -12,6 +12,7 @@ import {
   formatPricePreview,
   getMajorCurrency,
   CURRENCY_PRESETS,
+  validatePriceConfig,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../../lib/coderProfiles";
 import { calculateFieldTextBounds } from "../../lib/cijFonts";
@@ -71,14 +72,19 @@ export const PricePropertiesTab: React.FC<PricePropertiesTabProps> = ({
   };
 
   const isUserEntered = cfg.priceType === "User Entered Text";
+  const validation = validatePriceConfig(cfg);
   const previewStr = formatPricePreview(cfg);
   const activeCurrencySymbol = getMajorCurrency(cfg);
 
-  // Mẫu ví dụ cho dropdown Price Format (dùng 1.05 hoặc 1 nếu 0 decimals)
+  // Mẫu ví dụ cho dropdown Price Format (dùng 1.05 / 1,05 hoặc 1 nếu 0 decimals)
   const sampleDecimals = cfg.decimalPlaces ?? 2;
-  const sampleValueStr = sampleDecimals > 0 ? (1.05).toFixed(sampleDecimals) : "1";
+  const sep = activeCurrencySymbol === '€' ? ',' : '.';
+  const sampleValueStr = sampleDecimals > 0 ? (1.05).toFixed(sampleDecimals).replace('.', sep) : "1";
 
   const getFormatDisplay = (fmt: PriceFormatType): string => {
+    if (sampleDecimals === 0 && fmt === 'Currency+Value') {
+      return `${activeCurrencySymbol}1 with no minor units`;
+    }
     switch (fmt) {
       case "Currency+Value":
         return `${activeCurrencySymbol}${sampleValueStr}`;
@@ -126,49 +132,69 @@ export const PricePropertiesTab: React.FC<PricePropertiesTabProps> = ({
       </div>
 
       {/* 3. Row: Default Text, Minimum Price, Maximum Price */}
-      <div className="grid grid-cols-3 gap-3">
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Default Text
-          </label>
-          <input
-            type="text"
-            value={cfg.defaultText}
-            onChange={(e) => updateConfig({ ...cfg, defaultText: e.target.value })}
-            className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            placeholder="12.00"
-          />
+      <div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Default Text
+            </label>
+            <input
+              type="text"
+              value={cfg.defaultText}
+              onChange={(e) => updateConfig({ ...cfg, defaultText: e.target.value })}
+              className={`w-full border rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 ${
+                isUserEntered && !validation.valid && (validation.error?.includes('Default') || validation.error?.includes('default'))
+                  ? "border-red-400 focus:ring-red-400 bg-red-50/40"
+                  : "border-slate-300 focus:ring-blue-500 bg-white"
+              }`}
+              placeholder="12.00"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Minimum Price
+            </label>
+            <input
+              type="text"
+              disabled={!isUserEntered}
+              value={cfg.minPrice || ""}
+              onChange={(e) => updateConfig({ ...cfg, minPrice: e.target.value })}
+              className={`w-full border rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 ${
+                !isUserEntered
+                  ? "bg-slate-100 text-slate-400 cursor-not-allowed border-slate-300"
+                  : !validation.valid && validation.error?.includes('Minimum')
+                    ? "border-red-400 focus:ring-red-400 bg-red-50/40"
+                    : "border-slate-300 focus:ring-blue-500 bg-white"
+              }`}
+              placeholder={isUserEntered ? "5.00" : ""}
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Maximum Price
+            </label>
+            <input
+              type="text"
+              disabled={!isUserEntered}
+              value={cfg.maxPrice || ""}
+              onChange={(e) => updateConfig({ ...cfg, maxPrice: e.target.value })}
+              className={`w-full border rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 ${
+                !isUserEntered
+                  ? "bg-slate-100 text-slate-400 cursor-not-allowed border-slate-300"
+                  : !validation.valid && validation.error?.includes('Maximum')
+                    ? "border-red-400 focus:ring-red-400 bg-red-50/40"
+                    : "border-slate-300 focus:ring-blue-500 bg-white"
+              }`}
+              placeholder={isUserEntered ? "100.00" : ""}
+            />
+          </div>
         </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Minimum Price
-          </label>
-          <input
-            type="text"
-            disabled={!isUserEntered}
-            value={cfg.minPrice || ""}
-            onChange={(e) => updateConfig({ ...cfg, minPrice: e.target.value })}
-            className={`w-full border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-              !isUserEntered ? "bg-slate-100 text-slate-400 cursor-not-allowed" : "bg-white"
-            }`}
-            placeholder={isUserEntered ? "5.00" : ""}
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-            Maximum Price
-          </label>
-          <input
-            type="text"
-            disabled={!isUserEntered}
-            value={cfg.maxPrice || ""}
-            onChange={(e) => updateConfig({ ...cfg, maxPrice: e.target.value })}
-            className={`w-full border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-              !isUserEntered ? "bg-slate-100 text-slate-400 cursor-not-allowed" : "bg-white"
-            }`}
-            placeholder={isUserEntered ? "100.00" : ""}
-          />
-        </div>
+        {isUserEntered && !validation.valid && (
+          <div className="text-red-600 text-[11px] font-medium mt-1.5 flex items-center gap-1.5 bg-red-50 border border-red-200 px-2 py-1 rounded">
+            <span>⚠️</span>
+            <span>{validation.error}</span>
+          </div>
+        )}
       </div>
 
       {/* 4. Currency Group & Decimal Places */}
@@ -402,42 +428,6 @@ export const PricePropertiesTab: React.FC<PricePropertiesTabProps> = ({
             </label>
           ))}
         </div>
-      </div>
-
-      {/* 8. Data Source & Field to Use */}
-      <div className="grid grid-cols-12 gap-3 pt-1">
-        <div className="col-span-8">
-          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-            Data Source
-          </label>
-          <select
-            disabled
-            className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs text-slate-400 cursor-not-allowed"
-          >
-            <option value="">(None)</option>
-          </select>
-        </div>
-        <div className="col-span-4 flex items-end">
-          <button
-            type="button"
-            disabled
-            className="w-full bg-slate-100 border border-slate-300 text-slate-400 text-xs py-1 rounded cursor-not-allowed font-medium"
-          >
-            Select
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-          Field to Use
-        </label>
-        <select
-          disabled
-          className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-xs text-slate-400 cursor-not-allowed"
-        >
-          <option value="">(None)</option>
-        </select>
       </div>
     </div>
   );

@@ -45,6 +45,8 @@ import {
   getDefaultCounterConfig,
   formatCounterInitialValue,
   isPriceField,
+  validatePriceConfig,
+  getDefaultPriceConfig,
 } from "@claritysoft/ciff-engine";
 import { CounterPropertiesTab } from "./CounterPropertiesTab";
 import { PricePropertiesTab } from "./PricePropertiesTab";
@@ -421,6 +423,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
       const res = validateCounterConfig(cfg);
       if (!res.valid) {
         toast.error(res.error || "Cấu hình Counter không hợp lệ!");
+        return false;
+      }
+    }
+
+    if (isPrice) {
+      const tf = draftField as TextField;
+      const cfg = tf.priceConfig || getDefaultPriceConfig();
+      const res = validatePriceConfig(cfg);
+      if (!res.valid) {
+        toast.error(res.error || "Cấu hình Price không hợp lệ!");
         return false;
       }
     }

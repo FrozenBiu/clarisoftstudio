@@ -1301,29 +1301,37 @@ export class CiffSerializer {
                     decPlaces = Number(headerPrice.DecimalPlaces);
                 }
                 let minPrice = '';
+                const curSym = parsedFmt.currencySymbol;
                 if (headerPrice.Min) {
                     const rawMin = typeof headerPrice.Min === 'object' ? (headerPrice.Min['#text'] ?? headerPrice.Min) : headerPrice.Min;
                     if (rawMin !== undefined && rawMin !== '') {
-                        minPrice = minorUnitsToPrice(Number(rawMin), decPlaces);
+                        minPrice = minorUnitsToPrice(Number(rawMin), decPlaces, curSym);
                     }
                 }
                 let maxPrice = '';
                 if (headerPrice.Max) {
                     const rawMax = typeof headerPrice.Max === 'object' ? (headerPrice.Max['#text'] ?? headerPrice.Max) : headerPrice.Max;
                     if (rawMax !== undefined && rawMax !== '') {
-                        maxPrice = minorUnitsToPrice(Number(rawMax), decPlaces);
+                        maxPrice = minorUnitsToPrice(Number(rawMax), decPlaces, curSym);
                     }
                 }
                 let defaultText = '';
                 if (headerPrice.Default !== undefined) {
-                    defaultText = minorUnitsToPrice(Number(headerPrice.Default), decPlaces);
+                    defaultText = minorUnitsToPrice(Number(headerPrice.Default), decPlaces, curSym);
                 }
                 else if (headerPrice.Current !== undefined) {
-                    defaultText = minorUnitsToPrice(Number(headerPrice.Current), decPlaces);
+                    defaultText = minorUnitsToPrice(Number(headerPrice.Current), decPlaces, curSym);
                 }
                 else {
-                    const numOnly = content.replace(/[^0-9.-]/g, '');
-                    defaultText = numOnly || '0.00';
+                    let numOnly = content.trim();
+                    if (numOnly.includes(',') && !numOnly.includes('.')) {
+                        numOnly = numOnly.replace(',', '.');
+                    }
+                    else {
+                        numOnly = numOnly.replace(/,/g, '');
+                    }
+                    numOnly = numOnly.replace(/[^0-9.-]/g, '');
+                    defaultText = numOnly || (decPlaces > 0 ? (0).toFixed(decPlaces) : '0');
                 }
                 let promptVal = 'Default Value';
                 const resetOnSel = headerPrice.ResetOnSel || '';
@@ -1342,12 +1350,12 @@ export class CiffSerializer {
                     customMinor = 'p';
                 }
                 else if (parsedFmt.currencySymbol === '$') {
-                    currencySelection = '$c (Dollar)';
-                    customMinor = 'c';
+                    currencySelection = '$¢ (Dollar)';
+                    customMinor = '¢';
                 }
                 else if (parsedFmt.currencySymbol === '€') {
-                    currencySelection = '€c (Euro)';
-                    customMinor = 'c';
+                    currencySelection = '€¢ (Euro)';
+                    customMinor = '¢';
                 }
                 else if (parsedFmt.currencySymbol === '¥') {
                     currencySelection = '¥ (Yen)';
