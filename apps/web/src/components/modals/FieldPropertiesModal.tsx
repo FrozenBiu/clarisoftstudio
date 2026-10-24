@@ -44,8 +44,12 @@ import {
   validateCounterConfig,
   getDefaultCounterConfig,
   formatCounterInitialValue,
+  isPriceField,
+  validatePriceConfig,
+  getDefaultPriceConfig,
 } from "@claritysoft/ciff-engine";
 import { CounterPropertiesTab } from "./CounterPropertiesTab";
+import { PricePropertiesTab } from "./PricePropertiesTab";
 import { FieldMergerModal } from "./FieldMergerModal";
 import { AdvancedTimeBuilderModal } from "./AdvancedTimeBuilderModal";
 import { AdvancedDateBuilderModal } from "./AdvancedDateBuilderModal";
@@ -188,15 +192,17 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
   if (!isOpen || !draftField) return null;
 
-  const isCounter = isCounterField(draftField);
-  const isDate = !isCounter && isDateField(draftField);
-  const isTime = !isCounter && !isDate && isTimeField(draftField);
+  const isPrice = isPriceField(draftField);
+  const isCounter = !isPrice && isCounterField(draftField);
+  const isDate = !isPrice && !isCounter && isDateField(draftField);
+  const isTime = !isPrice && !isCounter && !isDate && isTimeField(draftField);
   const isText =
     (draftField.type === "TEXT_FIXED" || draftField.type === "TEXT_VARIABLE") &&
     !isTime &&
     !isDate &&
-    !isCounter;
-  const isTextOrTime = isText || isTime || isDate || isCounter;
+    !isCounter &&
+    !isPrice;
+  const isTextOrTime = isText || isTime || isDate || isCounter || isPrice;
   const isBarcode = draftField.type === "BARCODE";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
@@ -421,6 +427,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
       }
     }
 
+    if (isPrice) {
+      const tf = draftField as TextField;
+      const cfg = tf.priceConfig || getDefaultPriceConfig();
+      const res = validatePriceConfig(cfg);
+      if (!res.valid) {
+        toast.error(res.error || "Cấu hình Price không hợp lệ!");
+        return false;
+      }
+    }
+
     if (isText) {
       const tf = draftField as TextField;
       if (
@@ -539,17 +555,19 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
           className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between cursor-move select-none active:cursor-grabbing"
         >
           <span className="font-semibold text-slate-800 text-[13px] pointer-events-none">
-            {isCounter
-              ? "Counter Properties"
-              : isTime
-                ? "Time Properties"
-                : isDate
-                  ? "Date Properties"
-                  : isText
-                    ? "Text Properties"
-                    : isBarcode
-                      ? "Barcode Properties"
-                      : "Graphic Properties"}
+            {isPrice
+              ? "Price Properties"
+              : isCounter
+                ? "Counter Properties"
+                : isTime
+                  ? "Time Properties"
+                  : isDate
+                    ? "Date Properties"
+                    : isText
+                      ? "Text Properties"
+                      : isBarcode
+                        ? "Barcode Properties"
+                        : "Graphic Properties"}
           </span>
           <button
             onClick={onClose}
@@ -614,6 +632,16 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
         {/* Tab Content */}
         <div className="p-4 bg-[#f8f9fa] min-h-[380px] max-h-[75vh] overflow-y-auto text-[13px] space-y-3">
+          {/* PRICE PROPERTIES TAB */}
+          {activeTab === "text" && isPrice && (
+            <PricePropertiesTab
+              field={draftField as TextField}
+              onChange={(updated) => setDraftField(updated)}
+              existingFields={existingFields}
+              coderModel={coderModel}
+            />
+          )}
+
           {/* COUNTER PROPERTIES TAB */}
           {activeTab === "text" && isCounter && (
             <CounterPropertiesTab

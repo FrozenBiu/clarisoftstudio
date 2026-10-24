@@ -15,7 +15,10 @@ import {
   CiffSubImage,
   CounterFieldConfig,
   CounterType,
-  CounterStartValueMode
+  CounterStartValueMode,
+  PriceFieldConfig,
+  PricePromptValue,
+  PriceCurrencyMode
 } from './types';
 import { CiffConverter } from './converter';
 import {
@@ -23,6 +26,16 @@ import {
   getDefaultCounterConfig,
   formatCounterInitialValue
 } from './counter-helper';
+import {
+  isPriceField,
+  getDefaultPriceConfig,
+  formatPriceValue,
+  getMajorCurrency,
+  buildHigherFmt,
+  parseHigherFmt,
+  priceToMinorUnits,
+  minorUnitsToPrice
+} from './price-helper';
 
 function extractString(val: any): string {
   if (val === undefined || val === null) return '';
@@ -292,6 +305,55 @@ export class CiffSerializer {
       }
     });
 
+    const headerPrices: any[] = [];
+    allFieldsForOffsets.forEach((field, index) => {
+      if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
+        const tf = field as TextField;
+        if (isPriceField(tf)) {
+          const fieldName = field.name || `Field_${index + 1}`;
+          const cfg = tf.priceConfig || getDefaultPriceConfig();
+          const decimals = cfg.decimalPlaces !== undefined ? cfg.decimalPlaces : 2;
+          const minorUnits = priceToMinorUnits(cfg.defaultText || '0', decimals);
+
+          const priceNode: any = {
+            '@_Name': `${fieldName}Price`
+          };
+
+          if (cfg.priceType === 'User Entered Text') {
+            priceNode['@_Type'] = 'User';
+          }
+
+          if (cfg.minPrice && cfg.minPrice.trim() !== '') {
+            priceNode.Min = {
+              '@_Used': '1',
+              '#text': priceToMinorUnits(cfg.minPrice, decimals)
+            };
+          }
+          if (cfg.maxPrice && cfg.maxPrice.trim() !== '') {
+            priceNode.Max = {
+              '@_Used': '1',
+              '#text': priceToMinorUnits(cfg.maxPrice, decimals)
+            };
+          }
+
+          priceNode.Current = minorUnits;
+          priceNode.Default = minorUnits;
+
+          if (cfg.promptValue === 'Blank') {
+            priceNode.ResetOnSel = 'UseBlank';
+          } else if (cfg.promptValue === 'Last Value') {
+            priceNode.ResetOnSel = 'UseCurrent';
+          }
+
+          if (decimals !== 2) {
+            priceNode.DecimalPlaces = decimals;
+          }
+
+          headerPrices.push(priceNode);
+        }
+      }
+    });
+
     const serializeSingleField = (field: CiffField, index: number): any => {
       const fieldName = field.name || `Field_${index + 1}`;
       const xHMM = CiffConverter.mmToHundredths(field.xMm);
@@ -303,10 +365,11 @@ export class CiffSerializer {
         const tf = field as TextField;
         const pitchVal = tf.fontSizePt || tf.pitch || Math.max(Math.round(tf.heightMm * 2.5), 11);
 
-        const isCounter = isCounterField(tf);
-        const isTime = !isCounter && (tf.fieldType === 'time' || !!tf.timeConfig);
-        const isDate = !isCounter && (tf.fieldType === 'date' || !!tf.dateConfig);
-        const isUserEnteredText = !isCounter && !isTime && !isDate && (tf.textCategory === 'User Entered Text' || !!tf.userEnteredConfig);
+        const isPrice = isPriceField(tf);
+        const isCounter = !isPrice && isCounterField(tf);
+        const isTime = !isPrice && !isCounter && (tf.fieldType === 'time' || !!tf.timeConfig);
+        const isDate = !isPrice && !isCounter && (tf.fieldType === 'date' || !!tf.dateConfig);
+        const isUserEnteredText = !isPrice && !isCounter && !isTime && !isDate && (tf.textCategory === 'User Entered Text' || !!tf.userEnteredConfig);
 
         let fldType = 'FixedText';
         let dataObject: any = {
@@ -316,7 +379,26 @@ export class CiffSerializer {
         };
         let isLoggedField = false;
 
-        if (isCounter) {
+        if (isPrice) {
+          fldType = 'Price';
+          const cfg = tf.priceConfig || getDefaultPriceConfig();
+          const isUser = cfg.priceType === 'User Entered Text';
+          if (isUser) {
+            dataObject['@_Static'] = '0';
+          }
+          dataObject.DataType = 9;
+          const formattedVal = formatPriceValue(cfg.defaultText || '0', cfg);
+          dataObject.Default = { '__cdata': formattedVal };
+          const higherFmt = buildHigherFmt(
+            getMajorCurrency(cfg),
+            cfg.decimalPlaces !== undefined ? cfg.decimalPlaces : 2,
+            cfg.priceFormat || 'Currency+Value'
+          );
+          dataObject.PriceData = {
+            '@_SrcPrice': `${fieldName}Price`,
+            HigherFmt: { '__cdata': higherFmt }
+          };
+        } else if (isCounter) {
           fldType = 'CounterText';
           dataObject['@_Static'] = '0';
           dataObject.DataType = 4;
@@ -525,7 +607,10 @@ export class CiffSerializer {
         }
 
         let calcDataContent = tf.content;
-        if (isUserEnteredText && tf.userEnteredConfig?.fixedLength) {
+        if (isPrice) {
+          const cfg = tf.priceConfig || getDefaultPriceConfig();
+          calcDataContent = formatPriceValue(cfg.defaultText || '0', cfg);
+        } else if (isUserEnteredText && tf.userEnteredConfig?.fixedLength) {
           calcDataContent = (tf.content || '').padEnd(tf.userEnteredConfig.maxChars || 1, ' ');
         } else if (isCounter) {
           const cfg = tf.counterConfig || getDefaultCounterConfig();
@@ -536,6 +621,8 @@ export class CiffSerializer {
           }
         }
 
+        const isPriceFixed = isPrice && tf.priceConfig?.priceType === 'Fixed Text';
+
         const fieldResult: any = {
           '@_Name': fieldName,
           FldType: fldType,
@@ -544,7 +631,7 @@ export class CiffSerializer {
           Y: yHMM,
           W: wHMM,
           H: hHMM,
-          Ln: 1,
+          ...(!isPriceFixed ? { Ln: 1 } : {}),
           CalcData: { '__cdata': calcDataContent }
         };
 
@@ -616,6 +703,9 @@ export class CiffSerializer {
       '@_DesignedFor': designedFor,
       ClStVersionInfo: versionInfo
     };
+    if (headerPrices.length > 0) {
+      headerNode.Price = headerPrices;
+    }
     if (headerDateOffsets.length > 0) {
       headerNode.DateOffset = headerDateOffsets;
     }
@@ -867,7 +957,21 @@ export class CiffSerializer {
     const maxWidthHMM = subHeader.MaxImageWidth ? Number(subHeader.MaxImageWidth) : widthHMM;
     const maxHeightHMM = subHeader.MaxImageHeight ? Number(subHeader.MaxImageHeight) : heightHMM;
 
-    // 3. Phân tích các DateOffset trong Header
+    // 3. Phân tích các Price trong Header
+    const rawPrices = header.Price
+      ? Array.isArray(header.Price)
+        ? header.Price
+        : [header.Price]
+      : [];
+    const headerPricesMap = new Map<string, any>();
+    for (const p of rawPrices) {
+      const pName = p['@_Name'] || p.Name || '';
+      if (pName) {
+        headerPricesMap.set(pName, p);
+      }
+    }
+
+    // 4. Phân tích các DateOffset trong Header
     const rawOffsets = header.DateOffset
       ? Array.isArray(header.DateOffset)
         ? header.DateOffset
@@ -1024,10 +1128,18 @@ export class CiffSerializer {
         dataType === 3 ||
         dataType === 7);
 
+      const isPrice =
+        !isCounter &&
+        !isTime &&
+        (fldType === 'Price' ||
+        dataType === 9 ||
+        !!objNode.PriceData ||
+        !!dataNode.PriceData);
+
       const tf: TextField = {
         id,
         name,
-        type: isCounter || isTime || isDate || isStatic0 || hasVarText ? 'TEXT_VARIABLE' : 'TEXT_FIXED',
+        type: isCounter || isTime || isDate || (isPrice && isStatic0) || isStatic0 || hasVarText ? 'TEXT_VARIABLE' : 'TEXT_FIXED',
         xMm,
         yMm,
         widthMm,
@@ -1243,6 +1355,108 @@ export class CiffSerializer {
         tf.variableConfig = {
           source: dateType === 'Calculated Date' ? 'EXPIRY' : 'CLOCK',
           formatString: format
+        };
+      } else if (isPrice) {
+        tf.fieldType = 'price';
+        const priceDataNode = objNode.PriceData || dataNode.PriceData || {};
+        const srcPrice = priceDataNode['@_SrcPrice'] || `${name}Price`;
+        const headerPrice = headerPricesMap.get(srcPrice) || headerPricesMap.get(name) || {};
+
+        const isUser = headerPrice['@_Type'] === 'User' || headerPrice.Type === 'User' || isStatic0;
+        const higherFmt = extractString(priceDataNode.HigherFmt) || '';
+        const parsedFmt = parseHigherFmt(higherFmt);
+
+        let decPlaces = parsedFmt.decimalPlaces;
+        if (headerPrice.DecimalPlaces !== undefined) {
+          decPlaces = Number(headerPrice.DecimalPlaces);
+        }
+
+        let minPrice = '';
+        const curSym = parsedFmt.currencySymbol;
+        if (headerPrice.Min) {
+          const rawMin = typeof headerPrice.Min === 'object' ? (headerPrice.Min['#text'] ?? headerPrice.Min) : headerPrice.Min;
+          if (rawMin !== undefined && rawMin !== '') {
+            minPrice = minorUnitsToPrice(Number(rawMin), decPlaces, curSym);
+          }
+        }
+        let maxPrice = '';
+        if (headerPrice.Max) {
+          const rawMax = typeof headerPrice.Max === 'object' ? (headerPrice.Max['#text'] ?? headerPrice.Max) : headerPrice.Max;
+          if (rawMax !== undefined && rawMax !== '') {
+            maxPrice = minorUnitsToPrice(Number(rawMax), decPlaces, curSym);
+          }
+        }
+
+        let defaultText = '';
+        if (headerPrice.Default !== undefined) {
+          defaultText = minorUnitsToPrice(Number(headerPrice.Default), decPlaces, curSym);
+        } else if (headerPrice.Current !== undefined) {
+          defaultText = minorUnitsToPrice(Number(headerPrice.Current), decPlaces, curSym);
+        } else {
+          let numOnly = content.trim();
+          if (numOnly.includes(',') && !numOnly.includes('.')) {
+            numOnly = numOnly.replace(',', '.');
+          } else {
+            numOnly = numOnly.replace(/,/g, '');
+          }
+          numOnly = numOnly.replace(/[^0-9.-]/g, '');
+          defaultText = numOnly || (decPlaces > 0 ? (0).toFixed(decPlaces) : '0');
+        }
+
+        let promptVal: PricePromptValue = 'Default Value';
+        const resetOnSel = headerPrice.ResetOnSel || '';
+        if (resetOnSel === 'UseBlank') {
+          promptVal = 'Blank';
+        } else if (resetOnSel === 'UseCurrent') {
+          promptVal = 'Last Value';
+        }
+
+        let currencySelection = '£p (Pound)';
+        let currencyMode: PriceCurrencyMode = 'Selection';
+        let customMajor = parsedFmt.currencySymbol;
+        let customMinor = '';
+
+        if (parsedFmt.currencySymbol === '£') {
+          currencySelection = '£p (Pound)';
+          customMinor = 'p';
+        } else if (parsedFmt.currencySymbol === '$') {
+          currencySelection = '$¢ (Dollar)';
+          customMinor = '¢';
+        } else if (parsedFmt.currencySymbol === '€') {
+          currencySelection = '€¢ (Euro)';
+          customMinor = '¢';
+        } else if (parsedFmt.currencySymbol === '¥') {
+          currencySelection = '¥ (Yen)';
+          customMinor = '';
+        } else if (parsedFmt.currencySymbol === '₫') {
+          currencySelection = '₫ (VND)';
+          customMinor = '';
+        } else {
+          currencyMode = 'Custom Selection';
+          customMajor = parsedFmt.currencySymbol;
+        }
+
+        const priceConfig: PriceFieldConfig = {
+          priceType: isUser ? 'User Entered Text' : 'Fixed Text',
+          defaultText,
+          minPrice,
+          maxPrice,
+          currencyMode,
+          currencySelection,
+          customMajorCurrency: customMajor,
+          customMinorCurrency: customMinor,
+          decimalPlaces: decPlaces,
+          priceFormat: parsedFmt.priceFormat,
+          promptMessage: '',
+          promptValue: promptVal,
+          dataSource: '',
+          fieldToUse: ''
+        };
+
+        tf.priceConfig = priceConfig;
+        tf.content = content || formatPriceValue(defaultText, priceConfig);
+        tf.variableConfig = {
+          source: 'PRICE'
         };
       } else {
         // Trường Text thông thường

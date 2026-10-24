@@ -4,7 +4,7 @@
 export type FieldRotation = 0 | 90 | 180 | 270;
 export type MeasurementUnits = 'HundredthsOfMM' | 'Dots';
 export type BarcodeSymbology = 'Code128' | 'Code39' | 'EAN13' | 'EAN8' | 'UPCA' | 'UPCE' | 'ITF' | 'EAN128' | 'DataMatrix' | 'QR' | 'PDF417' | 'RSS14';
-export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT';
+export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 export interface BaseField {
     id: string;
     name: string;
@@ -103,9 +103,29 @@ export interface CounterFieldConfig {
     incrementAlphaBeforeNumeric?: boolean;
     encryption?: 'None' | 'CLARiTY.Encryption.DataFile';
 }
+export type PriceType = 'Fixed Text' | 'User Entered Text';
+export type PriceCurrencyMode = 'Current PC Currency' | 'Selection' | 'Custom Selection';
+export type PricePromptValue = 'Default Value' | 'Blank' | 'Last Value';
+export type PriceFormatType = 'Currency+Value' | 'Value+Currency' | 'Value only' | 'Currency+Space+Value' | 'Value+Space+Currency';
+export interface PriceFieldConfig {
+    priceType: PriceType;
+    defaultText: string;
+    minPrice?: string;
+    maxPrice?: string;
+    currencyMode: PriceCurrencyMode;
+    currencySelection: string;
+    customMajorCurrency?: string;
+    customMinorCurrency?: string;
+    decimalPlaces: number;
+    priceFormat: PriceFormatType;
+    promptMessage?: string;
+    promptValue?: PricePromptValue;
+    dataSource?: string;
+    fieldToUse?: string;
+}
 export interface TextField extends BaseField {
     type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
-    fieldType?: 'text' | 'time' | 'date' | 'counter';
+    fieldType?: 'text' | 'time' | 'date' | 'counter' | 'price';
     textCategory?: TextCategoryType;
     fontFace: string;
     fontSizeDots: number;
@@ -122,6 +142,7 @@ export interface TextField extends BaseField {
     timeConfig?: TimeFieldConfig;
     dateConfig?: DateFieldConfig;
     counterConfig?: CounterFieldConfig;
+    priceConfig?: PriceFieldConfig;
     variableConfig?: {
         source: VariableSource;
         formatString?: string;

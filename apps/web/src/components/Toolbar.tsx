@@ -5,7 +5,9 @@ import {
   BarcodeField,
   GraphicField,
   getDefaultCounterConfig,
-  formatCounterInitialValue
+  formatCounterInitialValue,
+  getDefaultPriceConfig,
+  formatPricePreview
 } from '@claritysoft/ciff-engine';
 import { isCijCoder } from '../lib/coderProfiles';
 import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
@@ -195,14 +197,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addPrice = () => {
     guardAdd(() => {
-      const content = '25,000 VND';
+      const priceConfig = getDefaultPriceConfig();
+      const content = formatPricePreview(priceConfig); // '£12.00'
       const params = createTextParams(content);
       const f: TextField = {
         id: `PRC_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
         type: 'TEXT_FIXED',
+        fieldType: 'price',
         rotation: 0,
         content,
+        defaultText: content,
+        priceConfig,
+        variableConfig: {
+          source: 'PRICE'
+        },
         ...params
       };
       onAddField(f);
@@ -392,10 +401,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
             !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
           }`}
-          title="Price (£ € $)"
+          title="Price (£ $)"
         >
-          <div className="font-bold text-[14px] leading-none text-amber-300 tracking-tight group-hover:scale-105 transition-transform">
-            £ € $
+          <div className="font-serif font-black text-amber-200 tracking-tighter flex flex-col items-center justify-center leading-none group-hover:scale-105 transition-transform">
+            <span className="text-[15px] -mb-1">£</span>
+            <span className="text-[13px]">$</span>
           </div>
           <span className="text-[11px] font-medium text-slate-200 mt-1">Price</span>
         </button>

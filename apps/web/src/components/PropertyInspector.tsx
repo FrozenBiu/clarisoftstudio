@@ -10,6 +10,7 @@ import {
   Clock,
   Calendar,
   Hash,
+  DollarSign,
 } from "lucide-react";
 import {
   CiffField,
@@ -19,6 +20,7 @@ import {
   DateSeparatorType,
   DateFieldType,
   isCounterField,
+  isPriceField,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -78,9 +80,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   onUpdateCustomCalculations,
 }) => {
   const systemFonts = useSystemFonts();
-  const isCounter = isCounterField(field);
-  const isDate = !isCounter && isDateField(field);
-  const isTime = !isCounter && !isDate && isTimeField(field);
+  const isPrice = isPriceField(field);
+  const isCounter = !isPrice && isCounterField(field);
+  const isDate = !isPrice && !isCounter && isDateField(field);
+  const isTime = !isPrice && !isCounter && !isDate && isTimeField(field);
 
   const [, setTick] = useState<number>(0);
   const [isAdvancedTimeOpen, setIsAdvancedTimeOpen] = useState(false);
@@ -401,13 +404,15 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
     const widthPct =
       newWidthPct !== undefined ? newWidthPct : tf.widthPercentage || 100;
 
-    const textToMeasure = isCounter
-      ? tf.content || "0000"
-      : isTime
-        ? livePreview || tf.content || "11:29:19"
-        : isDate
-          ? liveDatePreview || tf.content || "22 10 2026"
-          : tf.content || "DefaultText";
+    const textToMeasure = isPrice
+      ? tf.content || "£12.00"
+      : isCounter
+        ? tf.content || "0000"
+        : isTime
+          ? livePreview || tf.content || "11:29:19"
+          : isDate
+            ? liveDatePreview || tf.content || "22 10 2026"
+            : tf.content || "DefaultText";
     const bounds = calculateFieldTextBounds(
       textToMeasure,
       font,
@@ -439,6 +444,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             <Barcode className="w-4 h-4 text-slate-600" />
           ) : field.type === "GRAPHIC" ? (
             <Shapes className="w-4 h-4 text-slate-600" />
+          ) : isPrice ? (
+            <DollarSign className="w-4 h-4 text-amber-600" />
           ) : isCounter ? (
             <Hash className="w-4 h-4 text-slate-600" />
           ) : isDate ? (
@@ -605,6 +612,141 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Price Field Specific Settings */}
+        {isPrice && (
+          <div className="pt-2 border-t border-slate-300 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Thuộc Tính Giá (Price)
+              </label>
+              <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 font-semibold rounded">
+                {(field as TextField).priceConfig?.priceType || "Fixed Text"}
+              </span>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[12px] text-slate-600 block">
+                  Nội dung hiển thị
+                </span>
+              </div>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={(field as TextField).content || "£12.00"}
+                className="w-full bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5 font-mono text-[13px] text-slate-700 cursor-not-allowed font-bold"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2 bg-slate-50 rounded border border-slate-200">
+                <span className="text-[10px] text-slate-400 block">Currency</span>
+                <span className="font-semibold text-slate-700 truncate block">
+                  {(field as TextField).priceConfig?.currencyMode === "Custom Selection"
+                    ? (field as TextField).priceConfig?.customMajorCurrency || "Custom"
+                    : (field as TextField).priceConfig?.currencySelection || "£p (Pound)"}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50 rounded border border-slate-200">
+                <span className="text-[10px] text-slate-400 block">Decimals</span>
+                <span className="font-semibold text-slate-700">
+                  {(field as TextField).priceConfig?.decimalPlaces ?? 2}
+                </span>
+              </div>
+            </div>
+
+            {/* Font, Size, Bold controls */}
+            {(() => {
+              const tf = field as TextField;
+              const isCij = isCijCoder(coderModel);
+              return (
+                <div className="space-y-3 pt-1">
+                  <div className="grid grid-cols-2 gap-2 items-start">
+                    <div>
+                      <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                        Font
+                      </span>
+                      <select
+                        value={
+                          isCij
+                            ? tf.fontFace || "5 high International"
+                            : tf.fontFace || "Arial"
+                        }
+                        onChange={(e) =>
+                          handleFontOrStyleChange(e.target.value, undefined)
+                        }
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                      >
+                        {isCij
+                          ? CIJ_FONTS.map((cf) => (
+                              <option key={cf.name} value={cf.name}>
+                                {cf.name}
+                              </option>
+                            ))
+                          : systemFonts.map((sf) => (
+                              <option key={sf} value={sf}>
+                                {sf}
+                              </option>
+                            ))}
+                      </select>
+
+                      <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 text-[12px] mt-2 select-none">
+                        <input
+                          type="checkbox"
+                          disabled={isCij}
+                          checked={!isCij && !!tf.bold}
+                          onChange={(e) =>
+                            handleFontOrStyleChange(
+                              undefined,
+                              undefined,
+                              e.target.checked,
+                            )
+                          }
+                          className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                        />
+                        <span>Bold</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <span className="text-[12px] text-slate-600 block mb-1 font-medium">
+                        {isCij ? "Chiều cao (dots)" : "Cỡ chữ (pt)"}
+                      </span>
+                      {isCij ? (
+                        <div className="w-full bg-slate-100 border border-slate-300 rounded px-2 py-1 text-slate-600 text-[12px] h-[30px] flex items-center font-mono font-semibold">
+                          {tf.fontSizeDots || 5} dots
+                        </div>
+                      ) : (
+                        <input
+                          type="number"
+                          min="1"
+                          max="144"
+                          value={tf.fontSizePt || tf.pitch || 11}
+                          onChange={(e) => {
+                            const pt = parseFloat(e.target.value) || 1;
+                            handleFontOrStyleChange(undefined, pt);
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono font-semibold text-slate-800 focus:outline-none text-[12px] h-[30px]"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <button
+              type="button"
+              onClick={onOpenModal}
+              className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+            >
+              <Sliders className="w-3.5 h-3.5 text-slate-500" />
+              <span>Price Properties</span>
+            </button>
+          </div>
+        )}
 
         {/* Counter Field Specific Settings */}
         {isCounter && (
@@ -1185,8 +1327,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           </div>
         )}
 
-        {/* Regular Text Specific Settings (non-Time, non-Date, non-Counter) */}
-        {isTextField && !isTime && !isDate && !isCounter && (
+        {/* Regular Text Specific Settings (non-Time, non-Date, non-Counter, non-Price) */}
+        {isTextField && !isTime && !isDate && !isCounter && !isPrice && (
           <div className="pt-2 border-t border-slate-300 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">

@@ -16,7 +16,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/ciff.test.ts"
+    "test": "tsx test/ciff.test.ts && tsx test/price.test.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^4.5.0"

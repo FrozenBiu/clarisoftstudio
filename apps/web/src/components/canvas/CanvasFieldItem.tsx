@@ -4,6 +4,8 @@ import {
   TextField,
   BarcodeField,
   GraphicField,
+  isPriceField,
+  formatPriceValue,
 } from "@claritysoft/ciff-engine";
 import { FieldItemProps } from "../../types/canvas";
 import { isTimeField, formatTime } from "../../lib/timeFormatter";
@@ -24,8 +26,9 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   onDoubleClick,
   onStartDrag,
 }) => {
-  const isDate = isDateField(field);
-  const isTime = !isDate && isTimeField(field);
+  const isPrice = isPriceField(field);
+  const isDate = !isPrice && isDateField(field);
+  const isTime = !isPrice && !isDate && isTimeField(field);
   const [, setTick] = useState<number>(0);
 
   useEffect(() => {
@@ -213,7 +216,9 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
                         getOffsetDaysForDateConfig(tf.dateConfig, customCalculations),
                         tf.dateConfig.isAdvanced ? tf.dateConfig.selectedTokens : undefined
                       ))
-                : tf.content;
+                : isPrice && tf.priceConfig
+                  ? (tf.content || formatPriceValue(tf.priceConfig.defaultText || "0", tf.priceConfig))
+                  : tf.content;
 
           return (
             <div
