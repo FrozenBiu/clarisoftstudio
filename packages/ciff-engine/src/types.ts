@@ -20,7 +20,7 @@ export type BarcodeSymbology =
   | 'PDF417'
   | 'RSS14';
 
-export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT';
+export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 
 export interface BaseField {
   id: string;
@@ -158,9 +158,39 @@ export interface CounterFieldConfig {
   encryption?: 'None' | 'CLARiTY.Encryption.DataFile';
 }
 
+export type PriceType = 'Fixed Text' | 'User Entered Text';
+
+export type PriceCurrencyMode = 'Current PC Currency' | 'Selection' | 'Custom Selection';
+
+export type PricePromptValue = 'Default Value' | 'Blank' | 'Last Value';
+
+export type PriceFormatType =
+  | 'Currency+Value'
+  | 'Value+Currency'
+  | 'Value only'
+  | 'Currency+Space+Value'
+  | 'Value+Space+Currency';
+
+export interface PriceFieldConfig {
+  priceType: PriceType;
+  defaultText: string;
+  minPrice?: string;
+  maxPrice?: string;
+  currencyMode: PriceCurrencyMode;
+  currencySelection: string;
+  customMajorCurrency?: string;
+  customMinorCurrency?: string;
+  decimalPlaces: number;
+  priceFormat: PriceFormatType;
+  promptMessage?: string;
+  promptValue?: PricePromptValue;
+  dataSource?: string;
+  fieldToUse?: string;
+}
+
 export interface TextField extends BaseField {
   type: 'TEXT_FIXED' | 'TEXT_VARIABLE';
-  fieldType?: 'text' | 'time' | 'date' | 'counter';
+  fieldType?: 'text' | 'time' | 'date' | 'counter' | 'price';
   textCategory?: TextCategoryType;
   fontFace: string; // e.g. "Arial", "Courier", "Swiss 721"
   fontSizeDots: number; // Kích thước font theo dots (chiều cao ma trận chấm cho CIJ)
@@ -177,6 +207,7 @@ export interface TextField extends BaseField {
   timeConfig?: TimeFieldConfig;
   dateConfig?: DateFieldConfig;
   counterConfig?: CounterFieldConfig;
+  priceConfig?: PriceFieldConfig;
   variableConfig?: {
     source: VariableSource;
     formatString?: string; // e.g. "DD/MM/YYYY" hoặc "HH:NN:SS" hoặc "JJJ"
