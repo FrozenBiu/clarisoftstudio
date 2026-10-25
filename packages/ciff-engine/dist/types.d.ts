@@ -177,6 +177,9 @@ export interface BarcodeField extends BaseField {
     autoCheckDigit?: boolean;
     mergeConfig?: MergeFieldConfig;
     ean128Config?: import('./ean128-helper').Ean128Config;
+    thickThinRatio?: number;
+    humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)';
+    itfConfig?: import('./itf-helper').ItfConfig;
 }
 export interface GraphicField extends BaseField {
     type: 'GRAPHIC';

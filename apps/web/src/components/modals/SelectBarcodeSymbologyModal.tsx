@@ -19,7 +19,7 @@ interface SymbologyItem {
 const SYMBOLOGIES: SymbologyItem[] = [
   { id: 'Code128', name: 'Code128', desc: 'Alphanumeric high-density barcode', isSupported: true },
   { id: 'EAN128', name: 'EAN128', desc: 'GS1-128 standard barcode', isSupported: true },
-  { id: 'ITF', name: 'ITF', desc: 'Interleaved 2 of 5 barcode', isSupported: false },
+  { id: 'ITF', name: 'ITF', desc: 'Interleaved 2 of 5 / ITF-14 barcode', isSupported: true },
   { id: 'PDF417', name: 'PDF417', desc: '2D stacked barcode', isSupported: false },
   { id: 'GS1 DataBar Expanded', name: 'GS1 DataBar Expanded', desc: 'Variable-length GS1 barcode', isSupported: false },
 ];

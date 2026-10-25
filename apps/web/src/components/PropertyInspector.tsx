@@ -21,6 +21,12 @@ import {
   DateFieldType,
   isCounterField,
   isPriceField,
+  CODE128_MAGNIFICATION_PRESETS,
+  ITF_MAGNIFICATION_PRESETS,
+  calculateCode128Bounds,
+  calculateEan128Bounds,
+  calculateItfBounds,
+  getDefaultEan128Config,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -135,6 +141,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
 
   const isTextField =
     field.type === "TEXT_FIXED" || field.type === "TEXT_VARIABLE";
+  const isBarcodeField = field.type === "BARCODE";
+  const isDimensionLocked = isTextField || isBarcodeField;
 
   const tf = field as TextField;
   const isTimeAdvanced =
@@ -435,6 +443,102 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
     } as TextField);
   };
 
+  const handleBarcodeScaleChange = (
+    newMagPercent?: number,
+    newBarHeightMm?: number,
+  ) => {
+    if (!field || field.type !== "BARCODE") return;
+    const bf = field as BarcodeField;
+    const isEan = bf.symbology === "EAN128";
+    const isItf = bf.symbology === "ITF";
+    const defaultMag = isEan || isItf ? 25.0 : 16.7;
+    const defaultBarHeight = isItf ? 10.0 : isEan ? 6.0 : 5.17;
+    const mag =
+      newMagPercent !== undefined ? newMagPercent : (bf.magPercent || defaultMag);
+    const barHeight =
+      newBarHeightMm !== undefined
+        ? newBarHeightMm
+        : (bf.barHeightMm || defaultBarHeight);
+
+    const lockedQuiet = !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
+    const quietMargins = lockedQuiet
+      ? true
+      : bf.quietMargins !== undefined
+        ? bf.quietMargins
+        : true;
+
+    if (isEan) {
+      const config = bf.ean128Config || getDefaultEan128Config();
+      const bounds = calculateEan128Bounds(
+        config,
+        mag,
+        barHeight,
+        bf.humanReadable !== false,
+        !!bf.bearerBars,
+        !!bf.bearerBox,
+        !!bf.hGauges,
+        quietMargins,
+      );
+      onChange({
+        ...bf,
+        magPercent: mag,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+      } as BarcodeField);
+    } else if (isItf) {
+      const bounds = calculateItfBounds(
+        bf.dataContent || "05012345123455",
+        {
+          magPercent: mag,
+          barHeightMm: barHeight,
+          thickThinRatio: bf.thickThinRatio ?? 2.5,
+          humanReadable: bf.humanReadable !== false,
+          bearerBars: bf.bearerBars !== undefined ? bf.bearerBars : true,
+          bearerBox: !!bf.bearerBox,
+          hGauges: !!bf.hGauges,
+          quietMargins,
+        }
+      );
+      onChange({
+        ...bf,
+        magPercent: mag,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+      } as BarcodeField);
+    } else if (bf.symbology === "Code128") {
+      const bounds = calculateCode128Bounds(
+        bf.dataContent || "DefaultText",
+        mag,
+        barHeight,
+        bf.humanReadable !== false,
+        !!bf.bearerBars,
+        !!bf.bearerBox,
+        !!bf.hGauges,
+        quietMargins,
+      );
+      onChange({
+        ...bf,
+        magPercent: mag,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+      } as BarcodeField);
+    } else {
+      onChange({
+        ...bf,
+        magPercent: mag,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        heightMm: barHeight,
+      } as BarcodeField);
+    }
+  };
+
   return (
     <aside className="w-80 bg-[#f8f9fa] border-l border-slate-300 flex flex-col h-full text-[13px] z-20 shadow-sm overflow-y-auto font-sans">
       {/* Panel Title */}
@@ -512,7 +616,7 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               />
             </div>
             <div
-              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isDimensionLocked ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
             >
               <span className="text-[11px] text-slate-400 block font-mono">
                 Width (mm)
@@ -521,14 +625,14 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 type="number"
                 step="0.5"
                 value={field.widthMm}
-                readOnly={isTextField}
-                disabled={isTextField}
+                readOnly={isDimensionLocked}
+                disabled={isDimensionLocked}
                 onChange={(e) => handleNumChange("widthMm", e.target.value)}
-                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isDimensionLocked ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
             <div
-              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isTextField ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isDimensionLocked ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
             >
               <span className="text-[11px] text-slate-400 block font-mono">
                 Height (mm)
@@ -537,10 +641,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 type="number"
                 step="0.5"
                 value={field.heightMm}
-                readOnly={isTextField}
-                disabled={isTextField}
+                readOnly={isDimensionLocked}
+                disabled={isDimensionLocked}
                 onChange={(e) => handleNumChange("heightMm", e.target.value)}
-                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isTextField ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isDimensionLocked ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
           </div>
@@ -1562,13 +1666,63 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               <input
                 type="text"
                 value={(field as BarcodeField).dataContent}
-                onChange={(e) =>
-                  onChange({
-                    ...field,
-                    dataContent: e.target.value,
-                  } as BarcodeField)
-                }
-                className="w-full bg-white border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none"
+                readOnly={(field as BarcodeField).symbology === "EAN128"}
+                onChange={(e) => {
+                  const bf = field as BarcodeField;
+                  const newContent = e.target.value;
+                  if (bf.symbology === "ITF") {
+                    const bounds = calculateItfBounds(
+                      newContent || "05012345123455",
+                      {
+                        magPercent: bf.magPercent !== undefined ? bf.magPercent : 25.0,
+                        barHeightMm: bf.barHeightMm !== undefined ? bf.barHeightMm : 10.0,
+                        thickThinRatio: bf.thickThinRatio !== undefined ? bf.thickThinRatio : 2.5,
+                        humanReadable: bf.humanReadable !== undefined ? bf.humanReadable : true,
+                        bearerBars: bf.bearerBars !== undefined ? bf.bearerBars : true,
+                        bearerBox: bf.bearerBox !== undefined ? bf.bearerBox : false,
+                        hGauges: bf.hGauges !== undefined ? bf.hGauges : false,
+                        quietMargins: bf.quietMargins !== undefined ? bf.quietMargins : true,
+                      }
+                    );
+                    onChange({
+                      ...bf,
+                      dataContent: newContent,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                    } as BarcodeField);
+                  } else if (bf.symbology === "Code128") {
+                    const mag = bf.magPercent || 16.7;
+                    const barHeight = bf.barHeightMm || 5.17;
+                    const lockedQuiet = !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
+                    const quietMargins = lockedQuiet ? true : (bf.quietMargins !== undefined ? bf.quietMargins : true);
+                    const bounds = calculateCode128Bounds(
+                      newContent || "DefaultText",
+                      mag,
+                      barHeight,
+                      bf.humanReadable !== false,
+                      !!bf.bearerBars,
+                      !!bf.bearerBox,
+                      !!bf.hGauges,
+                      quietMargins
+                    );
+                    onChange({
+                      ...bf,
+                      dataContent: newContent,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                    } as BarcodeField);
+                  } else {
+                    onChange({
+                      ...field,
+                      dataContent: newContent,
+                    } as BarcodeField);
+                  }
+                }}
+                className={`w-full border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none ${
+                  (field as BarcodeField).symbology === "EAN128"
+                    ? "bg-slate-100 cursor-not-allowed text-slate-600"
+                    : "bg-white"
+                }`}
               />
             </div>
 
@@ -1586,7 +1740,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 }
                 className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
               >
-                <option value="Code128">Code 128 (GS1)</option>
+                <option value="Code128">Code 128</option>
+                <option value="EAN128">EAN-128 (GS1-128)</option>
                 <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
                 <option value="EAN8">EAN-8</option>
                 <option value="UPCA">UPC-A</option>
@@ -1597,22 +1752,148 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               </select>
             </div>
 
-            {(field as BarcodeField).symbology === 'EAN128' ? (
+            {(field as BarcodeField).symbology === "ITF" ? (
               <>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <span className="text-slate-500 block text-[11px]">Độ phóng đại:</span>
-                    <span className="font-semibold text-slate-800 font-mono">
-                      {((field as BarcodeField).magPercent || 25.0).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <span className="text-slate-500 block text-[11px]">Chiều cao vạch:</span>
-                    <span className="font-semibold text-slate-800 font-mono">
-                      {((field as BarcodeField).barHeightMm || 6.0).toFixed(2)} mm
-                    </span>
-                  </div>
-                </div>
+                {(() => {
+                  const bf = field as BarcodeField;
+                  const currentMag =
+                    bf.magPercent !== undefined ? bf.magPercent : 25.0;
+                  const currentBarHeight =
+                    bf.barHeightMm !== undefined ? bf.barHeightMm : 10.0;
+                  const presets = ITF_MAGNIFICATION_PRESETS.includes(
+                    currentMag,
+                  )
+                    ? ITF_MAGNIFICATION_PRESETS
+                    : [...ITF_MAGNIFICATION_PRESETS, currentMag].sort(
+                        (a, b) => a - b,
+                      );
+
+                  return (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Độ phóng đại:
+                        </label>
+                        <select
+                          value={currentMag}
+                          onChange={(e) =>
+                            handleBarcodeScaleChange(
+                              parseFloat(e.target.value),
+                              undefined,
+                            )
+                          }
+                          className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px] cursor-pointer"
+                        >
+                          {presets.map((preset) => (
+                            <option key={preset} value={preset}>
+                              {preset.toFixed(1)}%
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Chiều cao vạch:
+                        </label>
+                        <div className="flex items-center">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="1"
+                            max="100"
+                            value={currentBarHeight}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              if (!isNaN(val) && val > 0) {
+                                handleBarcodeScaleChange(undefined, val);
+                              }
+                            }}
+                            className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                          />
+                          <span className="text-[11px] text-slate-400 font-mono ml-1">
+                            mm
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  onClick={onOpenModal}
+                  className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
+                  <span>ITF Properties</span>
+                </button>
+              </>
+            ) : (field as BarcodeField).symbology === "EAN128" ? (
+              <>
+                {(() => {
+                  const bf = field as BarcodeField;
+                  const currentMag =
+                    bf.magPercent !== undefined ? bf.magPercent : 25.0;
+                  const currentBarHeight =
+                    bf.barHeightMm !== undefined ? bf.barHeightMm : 6.0;
+                  const presets = CODE128_MAGNIFICATION_PRESETS.includes(
+                    currentMag,
+                  )
+                    ? CODE128_MAGNIFICATION_PRESETS
+                    : [...CODE128_MAGNIFICATION_PRESETS, currentMag].sort(
+                        (a, b) => a - b,
+                      );
+
+                  return (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Độ phóng đại:
+                        </label>
+                        <select
+                          value={currentMag}
+                          onChange={(e) =>
+                            handleBarcodeScaleChange(
+                              parseFloat(e.target.value),
+                              undefined,
+                            )
+                          }
+                          className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px] cursor-pointer"
+                        >
+                          {presets.map((preset) => (
+                            <option key={preset} value={preset}>
+                              {preset.toFixed(1)}%
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Chiều cao vạch:
+                        </label>
+                        <div className="flex items-center">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="1"
+                            max="100"
+                            value={currentBarHeight}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              if (!isNaN(val) && val > 0) {
+                                handleBarcodeScaleChange(undefined, val);
+                              }
+                            }}
+                            className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                          />
+                          <span className="text-[11px] text-slate-400 font-mono ml-1">
+                            mm
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -1623,22 +1904,72 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                   <span>EAN128 Properties</span>
                 </button>
               </>
-            ) : (field as BarcodeField).symbology === 'Code128' ? (
+            ) : (field as BarcodeField).symbology === "Code128" ? (
               <>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <span className="text-slate-500 block text-[11px]">Độ phóng đại:</span>
-                    <span className="font-semibold text-slate-800 font-mono">
-                      {((field as BarcodeField).magPercent || 16.7).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded p-2">
-                    <span className="text-slate-500 block text-[11px]">Chiều cao vạch:</span>
-                    <span className="font-semibold text-slate-800 font-mono">
-                      {((field as BarcodeField).barHeightMm || 5.17).toFixed(2)} mm
-                    </span>
-                  </div>
-                </div>
+                {(() => {
+                  const bf = field as BarcodeField;
+                  const currentMag =
+                    bf.magPercent !== undefined ? bf.magPercent : 16.7;
+                  const currentBarHeight =
+                    bf.barHeightMm !== undefined ? bf.barHeightMm : 5.17;
+                  const presets = CODE128_MAGNIFICATION_PRESETS.includes(
+                    currentMag,
+                  )
+                    ? CODE128_MAGNIFICATION_PRESETS
+                    : [...CODE128_MAGNIFICATION_PRESETS, currentMag].sort(
+                        (a, b) => a - b,
+                      );
+
+                  return (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Độ phóng đại:
+                        </label>
+                        <select
+                          value={currentMag}
+                          onChange={(e) =>
+                            handleBarcodeScaleChange(
+                              parseFloat(e.target.value),
+                              undefined,
+                            )
+                          }
+                          className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px] cursor-pointer"
+                        >
+                          {presets.map((preset) => (
+                            <option key={preset} value={preset}>
+                              {preset.toFixed(1)}%
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Chiều cao vạch:
+                        </label>
+                        <div className="flex items-center">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="1"
+                            max="100"
+                            value={currentBarHeight}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              if (!isNaN(val) && val > 0) {
+                                handleBarcodeScaleChange(undefined, val);
+                              }
+                            }}
+                            className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                          />
+                          <span className="text-[11px] text-slate-400 font-mono ml-1">
+                            mm
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"

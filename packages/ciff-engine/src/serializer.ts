@@ -46,6 +46,7 @@ import {
   Ean128Config,
   parseEan128ConfigFromObjects
 } from './ean128-helper';
+import { calculateItfBounds } from './itf-helper';
 
 function extractString(val: any): string {
   if (val === undefined || val === null) return '';
@@ -662,6 +663,7 @@ export class CiffSerializer {
         const bf = field as BarcodeField;
         const isCode128 = !bf.symbology || bf.symbology === 'Code128';
         const isEan128 = bf.symbology === 'EAN128';
+        const isItf = bf.symbology === 'ITF';
         const isMerge = bf.barcodeType === 'Merge Field' && bf.mergeConfig?.sourceFieldIds?.length;
 
         let dataNode: any;
@@ -754,6 +756,20 @@ export class CiffSerializer {
             eanNode.HGauge = 1;
           }
           barcodeNode.EAN128 = eanNode;
+        } else if (isItf) {
+          const itfNode: any = {};
+          if (bf.bearerBars !== false) {
+            itfNode.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            itfNode.BearerBox = 1;
+          }
+          if (bf.hGauges) {
+            itfNode.HGauge = 1;
+          }
+          if (bf.thickThinRatio && bf.thickThinRatio !== 2.5) {
+            itfNode.Ratio = bf.thickThinRatio;
+          }
+          barcodeNode.ITF = itfNode;
         } else if (isCode128) {
           const c128Node: any = {};
           if (bf.bearerBars) {
@@ -769,14 +785,30 @@ export class CiffSerializer {
           barcodeNode[bf.symbology] = {};
         }
 
+        let outWidthHMM = wHMM;
+        if (isItf) {
+          const bounds = calculateItfBounds(
+            calcDataString,
+            bf.magPercent ?? 25.0,
+            bf.barHeightMm ?? 10.0,
+            bf.humanReadable !== false,
+            bf.bearerBars !== undefined ? bf.bearerBars : true,
+            !!bf.bearerBox,
+            !!bf.hGauges,
+            bf.quietMargins !== false,
+            bf.thickThinRatio ?? 2.5
+          );
+          outWidthHMM = Math.round(bounds.symbolWidthMm * 100);
+        }
+
         return {
           '@_Name': fieldName,
           FldType: 'Barcode',
-          ...(isCode128 || isEan128 ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
+          ...(isCode128 || isEan128 || isItf ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
           ...(bf.nonPrinted ? { Displayed: 0 } : {}),
           X: xHMM,
           Y: yHMM,
-          W: wHMM,
+          W: outWidthHMM,
           H: hHMM,
           Ln: 1,
           CalcData: { '__cdata': calcDataString },
@@ -1138,8 +1170,8 @@ export class CiffSerializer {
 
       const xMm = CiffConverter.hundredthsToMm(rawX);
       const yMm = CiffConverter.hundredthsToMm(rawY);
-      const widthMm = Math.max(CiffConverter.hundredthsToMm(rawW), 1);
-      const heightMm = Math.max(CiffConverter.hundredthsToMm(rawH), 1);
+      let widthMm = Math.max(CiffConverter.hundredthsToMm(rawW), 1);
+      let heightMm = Math.max(CiffConverter.hundredthsToMm(rawH), 1);
 
       const orientVal = f.Orientation !== undefined ? f.Orientation : (f.CurrentOrientation !== undefined ? f.CurrentOrientation : 0);
       const rotation = CiffConverter.orientationToRotation(orientVal);
@@ -1160,10 +1192,10 @@ export class CiffSerializer {
         let symbology: BarcodeSymbology = 'Code128';
         if (bc.EAN128 !== undefined) {
           symbology = 'EAN128';
-        } else if (bc.Code128 !== undefined || f.CLSID === '{43C2458C-D5B0-11D4-800A-005004D10645}') {
-          symbology = 'Code128';
         } else if (bc.ITF !== undefined) {
           symbology = 'ITF';
+        } else if (bc.Code128 !== undefined) {
+          symbology = 'Code128';
         } else if (bc.PDF417 !== undefined) {
           symbology = 'PDF417';
         } else if (bc.EAN13 !== undefined) {
@@ -1182,6 +1214,8 @@ export class CiffSerializer {
           symbology = 'QR';
         } else if (bc.Symbology) {
           symbology = bc.Symbology;
+        } else if (f.CLSID === '{43C2458C-D5B0-11D4-800A-005004D10645}') {
+          symbology = 'Code128';
         }
 
         // Tỷ lệ phóng đại (Mag)
@@ -1219,15 +1253,23 @@ export class CiffSerializer {
         // Quiet Margin (nếu QuietMargin = 0 thì là false, ngược lại mặc định true)
         const quietMargins = bc.QuietMargin !== '0' && bc.QuietMargin !== 0;
 
-        // Các thuộc tính viền Code128 / EAN128
+        // Các thuộc tính viền Code128 / EAN128 / ITF
         const c128 = bc.Code128 || {};
         const eanNode = bc.EAN128 || {};
+        const itfNode = bc.ITF || {};
         const bearerBars =
-          c128.BearerBars === '1' || c128.BearerBars === 1 || eanNode.BearerBars === '1' || eanNode.BearerBars === 1;
+          c128.BearerBars === '1' || c128.BearerBars === 1 ||
+          eanNode.BearerBars === '1' || eanNode.BearerBars === 1 ||
+          itfNode.BearerBars === '1' || itfNode.BearerBars === 1;
         const bearerBox =
-          c128.BearerBox === '1' || c128.BearerBox === 1 || eanNode.BearerBox === '1' || eanNode.BearerBox === 1;
+          c128.BearerBox === '1' || c128.BearerBox === 1 ||
+          eanNode.BearerBox === '1' || eanNode.BearerBox === 1 ||
+          itfNode.BearerBox === '1' || itfNode.BearerBox === 1;
         const hGauges =
-          c128.HGauge === '1' || c128.HGauge === 1 || eanNode.HGauge === '1' || eanNode.HGauge === 1;
+          c128.HGauge === '1' || c128.HGauge === 1 ||
+          eanNode.HGauge === '1' || eanNode.HGauge === 1 ||
+          itfNode.HGauge === '1' || itfNode.HGauge === 1;
+        const thickThinRatio = itfNode.Ratio !== undefined ? Number(itfNode.Ratio) : 2.5;
 
         // Kiểm tra Merge Field (Data.Object là mảng hoặc có DataType = 5 / SrcField)
         let barcodeType: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database' = 'Fixed Text';
@@ -1262,6 +1304,22 @@ export class CiffSerializer {
           content = extractString(f.Data?.Fixed) || (symbology === 'EAN128' ? '(01)05012345123455' : 'Code128');
         }
 
+        if (symbology === 'ITF') {
+          const itfBounds = calculateItfBounds(
+            content,
+            magPercent,
+            barHeightMm,
+            humanReadable,
+            bearerBars,
+            bearerBox,
+            hGauges,
+            quietMargins,
+            thickThinRatio
+          );
+          widthMm = itfBounds.widthMm;
+          heightMm = itfBounds.heightMm;
+        }
+
         return {
           id,
           name,
@@ -1283,6 +1341,7 @@ export class CiffSerializer {
           bearerBox,
           hGauges,
           quietMargins,
+          thickThinRatio,
           barcodeType,
           mergeConfig,
           ean128Config,

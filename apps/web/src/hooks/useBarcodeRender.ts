@@ -28,7 +28,9 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
             bearerBars: bf.bearerBars,
             bearerBox: bf.bearerBox,
             hGauges: bf.hGauges,
-            quietMargins: bf.quietMargins
+            quietMargins: bf.quietMargins,
+            thickThinRatio: bf.thickThinRatio,
+            humanReadableStyle: bf.humanReadableStyle,
           });
         }
       }

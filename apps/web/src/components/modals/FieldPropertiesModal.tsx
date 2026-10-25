@@ -11,9 +11,11 @@ import {
   DateFieldType,
   DateOffsetUnit,
   calculateCode128Bounds,
+  calculateItfBounds,
 } from "@claritysoft/ciff-engine";
 import { Code128PropertiesTab } from "./Code128PropertiesTab";
 import { Ean128PropertiesTab } from "./Ean128PropertiesTab";
+import { ItfPropertiesTab } from "./ItfPropertiesTab";
 import { isCijCoder } from "../../lib/coderProfiles";
 import {
   CIJ_FONTS,
@@ -209,6 +211,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const isBarcode = draftField.type === "BARCODE";
   const isCode128 = isBarcode && (draftField as BarcodeField)?.symbology === "Code128";
   const isEan128 = isBarcode && (draftField as BarcodeField)?.symbology === "EAN128";
+  const isItf = isBarcode && (draftField as BarcodeField)?.symbology === "ITF";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
   const updateTimeField = (
@@ -571,11 +574,13 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     : isText
                       ? "Text Properties"
                       : isBarcode
-                        ? isEan128
-                          ? "EAN128 Properties"
-                          : isCode128
-                            ? "Code128 Properties"
-                            : "Barcode Properties"
+                        ? isItf
+                          ? "ITF Properties"
+                          : isEan128
+                            ? "EAN128 Properties"
+                            : isCode128
+                              ? "Code128 Properties"
+                              : "Barcode Properties"
                         : "Graphic Properties"}
           </span>
           <button
@@ -2023,7 +2028,14 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
           {/* BARCODE TAB */}
           {activeTab === "barcode" && isBarcode && (
-            isEan128 ? (
+            isItf ? (
+              <ItfPropertiesTab
+                field={draftField as BarcodeField}
+                onChange={(updated) => setDraftField(updated)}
+                existingFields={existingFields}
+                onOpenMerger={() => setIsMergerOpen(true)}
+              />
+            ) : isEan128 ? (
               <Ean128PropertiesTab
                 field={draftField as BarcodeField}
                 onChange={(updated) => setDraftField(updated)}
@@ -2366,28 +2378,52 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
               { ...bf, textCategory: "Merge Field" as any, mergeConfig: newMergeConfig } as any,
               existingFields,
             );
-            const mag = bf.magPercent !== undefined ? bf.magPercent : 16.7;
-            const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.17;
-            const hr = bf.humanReadable !== undefined ? bf.humanReadable : true;
-            const qm = bf.quietMargins !== undefined ? bf.quietMargins : true;
-            const bounds = calculateCode128Bounds(
-              evaluated,
-              mag,
-              barHeight,
-              hr,
-              !!bf.bearerBars,
-              !!bf.bearerBox,
-              !!bf.hGauges,
-              qm
-            );
-            setDraftField({
-              ...bf,
-              barcodeType: "Merge Field",
-              mergeConfig: newMergeConfig,
-              dataContent: evaluated,
-              widthMm: bounds.widthMm,
-              heightMm: bounds.heightMm,
-            } as BarcodeField);
+            if (bf.symbology === "ITF") {
+              const bounds = calculateItfBounds(
+                evaluated,
+                {
+                  magPercent: bf.magPercent ?? 25.0,
+                  barHeightMm: bf.barHeightMm ?? 10.0,
+                  thickThinRatio: bf.thickThinRatio ?? 2.5,
+                  humanReadable: bf.humanReadable ?? true,
+                  bearerBars: bf.bearerBars ?? true,
+                  bearerBox: bf.bearerBox ?? false,
+                  hGauges: bf.hGauges ?? false,
+                  quietMargins: bf.quietMargins ?? true,
+                }
+              );
+              setDraftField({
+                ...bf,
+                barcodeType: "Merge Field",
+                mergeConfig: newMergeConfig,
+                dataContent: evaluated,
+                widthMm: bounds.widthMm,
+                heightMm: bounds.heightMm,
+              } as BarcodeField);
+            } else {
+              const mag = bf.magPercent !== undefined ? bf.magPercent : 16.7;
+              const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.17;
+              const hr = bf.humanReadable !== undefined ? bf.humanReadable : true;
+              const qm = bf.quietMargins !== undefined ? bf.quietMargins : true;
+              const bounds = calculateCode128Bounds(
+                evaluated,
+                mag,
+                barHeight,
+                hr,
+                !!bf.bearerBars,
+                !!bf.bearerBox,
+                !!bf.hGauges,
+                qm
+              );
+              setDraftField({
+                ...bf,
+                barcodeType: "Merge Field",
+                mergeConfig: newMergeConfig,
+                dataContent: evaluated,
+                widthMm: bounds.widthMm,
+                heightMm: bounds.heightMm,
+              } as BarcodeField);
+            }
           } else {
             const tf = draftField as TextField;
             const evaluated = evaluateMergeField(

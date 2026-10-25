@@ -1,5 +1,5 @@
 import bwipjs from 'bwip-js';
-import { Gs1Helper } from '@claritysoft/ciff-engine';
+import { Gs1Helper, formatItfHumanReadable, ItfHumanReadableStyle } from '@claritysoft/ciff-engine';
 
 export interface BarcodeRenderOptions {
   height?: number;
@@ -14,6 +14,8 @@ export interface BarcodeRenderOptions {
   bearerBox?: boolean;
   hGauges?: boolean;
   quietMargins?: boolean;
+  thickThinRatio?: number;
+  humanReadableStyle?: ItfHumanReadableStyle;
 }
 
 export async function renderBarcodeDataUrl(
@@ -186,6 +188,182 @@ export async function renderBarcodeDataUrl(
       }
     } catch (e) {
       console.warn('Code128 raw renderer fallback:', e);
+    }
+  }
+
+  // XỬ LÝ RIÊNG CHO ITF (INTERLEAVED 2 OF 5) CHUẨN XÁC TỶ LỆ DÀY/MỎNG VÀ KHUNG BEARER
+  if (symbology === 'ITF' || bcid === 'interleaved2of5') {
+    try {
+      const cleanDigits = (text || '05012345123455').replace(/\D/g, '') || '05012345123455';
+      const digits = cleanDigits.length % 2 === 0 ? cleanDigits : '0' + cleanDigits;
+      
+      const ratio = options?.thickThinRatio ?? 2.5;
+      const magPercent = options?.magPercent ?? 25.0;
+      const modulePx = Math.max(2, Math.round((magPercent / 8.3333) * 2));
+      const widePx = Math.round(modulePx * ratio);
+
+      // ITF Patterns (0: narrow, 1: wide)
+      const ITF_PATTERNS: Record<string, number[]> = {
+        '0': [0, 0, 1, 1, 0],
+        '1': [1, 0, 0, 0, 1],
+        '2': [0, 1, 0, 0, 1],
+        '3': [1, 1, 0, 0, 0],
+        '4': [0, 0, 1, 0, 1],
+        '5': [1, 0, 1, 0, 0],
+        '6': [0, 1, 1, 0, 0],
+        '7': [0, 0, 0, 1, 1],
+        '8': [1, 0, 0, 1, 0],
+        '9': [0, 1, 0, 1, 0],
+      };
+
+      // Xây dựng mảng các thanh vạch và khoảng trắng: [isBar: boolean, widthPx: number]
+      const elements: { isBar: boolean; width: number }[] = [];
+
+      // Start pattern: bar (narrow), space (narrow), bar (narrow), space (narrow)
+      elements.push({ isBar: true, width: modulePx });
+      elements.push({ isBar: false, width: modulePx });
+      elements.push({ isBar: true, width: modulePx });
+      elements.push({ isBar: false, width: modulePx });
+
+      // Pairs
+      for (let i = 0; i < digits.length; i += 2) {
+        const barPat = ITF_PATTERNS[digits[i]] || ITF_PATTERNS['0'];
+        const spacePat = ITF_PATTERNS[digits[i + 1]] || ITF_PATTERNS['0'];
+        for (let j = 0; j < 5; j++) {
+          elements.push({ isBar: true, width: barPat[j] ? widePx : modulePx });
+          elements.push({ isBar: false, width: spacePat[j] ? widePx : modulePx });
+        }
+      }
+
+      // Stop pattern: bar (wide), space (narrow), bar (narrow)
+      elements.push({ isBar: true, width: widePx });
+      elements.push({ isBar: false, width: modulePx });
+      elements.push({ isBar: true, width: modulePx });
+
+      const symbolWidthPx = elements.reduce((acc, el) => acc + el.width, 0);
+
+      const hasBearerBars = options?.bearerBars !== false;
+      const hasBearerBox = !!options?.bearerBox;
+      const hasHGauges = !!options?.hGauges;
+      const hasQuiet = options?.quietMargins !== false || hasBearerBars || hasBearerBox || hasHGauges;
+
+      // Chuẩn CLARiSOFT: ở mag 25%, tổng chiều rộng field trên canvas là 41.58mm
+      // Vạch mã vạch ở giữa chiếm ~28.82mm, viền Quiet Margin/Bearer Bar hai bên chiếm ~6.38mm mỗi bên
+      const quietPx = (hasBearerBars || hasQuiet) ? Math.round(symbolWidthPx * (6.38 / 28.82)) : 0;
+      const bearerBoxPx = hasBearerBox ? Math.round(symbolWidthPx * (0.8 / 28.82)) : 0;
+      const hGaugePx = hasHGauges ? Math.round(symbolWidthPx * (0.7 / 28.82)) : 0;
+
+      const canvasWidth = symbolWidthPx + (quietPx * 2) + (bearerBoxPx * 2) + (hGaugePx * 2);
+
+      const barHeightMm = options?.barHeightMm || 10.0;
+      const hasText = options?.includetext !== false;
+      const textHeightMm = hasText ? 1.58 : 0;
+      const totalHeightMm = barHeightMm + textHeightMm;
+
+      // Chiều cao canvas tỷ lệ chuẩn theo mm so với canvasWidth (41.58mm ở 25% mag)
+      const totalWidthMm = 41.58 * ((options?.magPercent || 25.0) / 25.0);
+      const canvasHeight = Math.round(canvasWidth * (totalHeightMm / totalWidthMm));
+      const barsHeightPx = Math.round(canvasHeight * (barHeightMm / totalHeightMm));
+      const textHeightPx = canvasHeight - barsHeightPx;
+
+      const borderThicknessPx = (hasBearerBars || hasBearerBox)
+        ? Math.max(3, Math.round(canvasHeight * 0.08))
+        : 0;
+
+      canvas.width = canvasWidth;
+      canvas.height = canvasHeight;
+
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+        const startX = bearerBoxPx + hGaugePx + quietPx;
+        const startY = (hasBearerBars || hasBearerBox) ? borderThicknessPx : 0;
+        const actualBarsHeightPx = (hasBearerBars || hasBearerBox)
+          ? Math.max(1, barsHeightPx - borderThicknessPx * 2)
+          : barsHeightPx;
+
+        // Vẽ các thanh vạch đen
+        let curX = startX;
+        for (const el of elements) {
+          if (el.isBar) {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(curX, startY, el.width, actualBarsHeightPx);
+          }
+          curX += el.width;
+        }
+
+        // Vẽ Human Readable Text
+        if (hasText) {
+          const displayString = formatItfHumanReadable(cleanDigits, options?.humanReadableStyle);
+          const textY = barsHeightPx;
+          const textCenterY = textY + (textHeightPx / 2);
+          const textCenterX = startX + (symbolWidthPx / 2);
+
+          ctx.fillStyle = '#000000';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
+          ctx.font = `bold ${fontSize}px "Lucida Console", "Courier New", Consolas, monospace`;
+          try {
+            (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
+          } catch {}
+
+          ctx.fillText(displayString, textCenterX, textCenterY);
+        }
+
+        // Vẽ Bearer Bars (2 thanh ngang ở đỉnh và đáy của barsHeightPx)
+        if (hasBearerBars && !hasBearerBox) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, canvasWidth, borderThicknessPx);
+          ctx.fillRect(0, barsHeightPx - borderThicknessPx, canvasWidth, borderThicknessPx);
+        }
+
+        // Vẽ Bearer Box (khung hộp khép kín)
+        if (hasBearerBox) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, canvasWidth, borderThicknessPx);
+          ctx.fillRect(0, barsHeightPx - borderThicknessPx, canvasWidth, borderThicknessPx);
+          ctx.fillRect(0, 0, borderThicknessPx, barsHeightPx);
+          ctx.fillRect(canvasWidth - borderThicknessPx, 0, borderThicknessPx, barsHeightPx);
+        }
+
+        // Vẽ H-Gauges
+        if (hasHGauges) {
+          ctx.fillStyle = '#000000';
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = Math.max(2, Math.round(modulePx * 0.8));
+          const hW = Math.max(6, Math.round(modulePx * 2.5));
+          const hTop = startY + 2;
+          const hBot = startY + actualBarsHeightPx - 2;
+          const hMid = (hTop + hBot) / 2;
+
+          const leftX = Math.round(startX / 3);
+          ctx.beginPath();
+          ctx.moveTo(leftX, hTop);
+          ctx.lineTo(leftX, hBot);
+          ctx.moveTo(leftX + hW, hTop);
+          ctx.lineTo(leftX + hW, hBot);
+          ctx.moveTo(leftX, hMid);
+          ctx.lineTo(leftX + hW, hMid);
+          ctx.stroke();
+
+          const rightX = canvasWidth - Math.round(startX / 3) - hW;
+          ctx.beginPath();
+          ctx.moveTo(rightX, hTop);
+          ctx.lineTo(rightX, hBot);
+          ctx.moveTo(rightX + hW, hTop);
+          ctx.lineTo(rightX + hW, hBot);
+          ctx.moveTo(rightX, hMid);
+          ctx.lineTo(rightX + hW, hMid);
+          ctx.stroke();
+        }
+
+        return canvas.toDataURL('image/png');
+      }
+    } catch (e) {
+      console.warn('ITF renderer error, falling back:', e);
     }
   }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   CiffField,
   TextField,
@@ -13,14 +13,22 @@ import {
   getDefaultEan128Config,
   calculateEan128Bounds,
   buildEan128Data,
-} from '@claritysoft/ciff-engine';
-import { isCijCoder } from '../lib/coderProfiles';
-import { calculateCijTextBounds, calculateFieldTextBounds } from '../lib/cijFonts';
-import { generateNextFieldName } from '../lib/fieldUtils';
-import { formatTime } from '../lib/timeFormatter';
-import { formatDate } from '../lib/dateFormatter';
-import { toast } from 'sonner';
-import { SelectBarcodeSymbologyModal, SecondaryBarcodeSymbology } from './modals/SelectBarcodeSymbologyModal';
+  getDefaultItfConfig,
+  calculateItfBounds,
+} from "@claritysoft/ciff-engine";
+import { isCijCoder } from "../lib/coderProfiles";
+import {
+  calculateCijTextBounds,
+  calculateFieldTextBounds,
+} from "../lib/cijFonts";
+import { generateNextFieldName } from "../lib/fieldUtils";
+import { formatTime } from "../lib/timeFormatter";
+import { formatDate } from "../lib/dateFormatter";
+import { toast } from "sonner";
+import {
+  SelectBarcodeSymbologyModal,
+  SecondaryBarcodeSymbology,
+} from "./modals/SelectBarcodeSymbologyModal";
 
 interface ToolbarProps {
   onAddField: (field: CiffField) => void;
@@ -41,20 +49,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleSnap,
   hasDocument = true,
   coderModel,
-  existingFields = []
+  existingFields = [],
 }) => {
   const [isSymbologyModalOpen, setIsSymbologyModalOpen] = useState(false);
 
   const guardAdd = (fn: () => void) => {
     if (!hasDocument) {
-      toast.info('Vui lòng tạo mới bản tin (Ctrl+N) hoặc mở bản tin trước.');
+      toast.info("Vui lòng tạo mới bản tin (Ctrl+N) hoặc mở bản tin trước.");
       return;
     }
     fn();
   };
 
   const handleSelectSymbology = (symbology: SecondaryBarcodeSymbology) => {
-    if (symbology === 'Code128') {
+    if (symbology === "Code128") {
       const defaults = getDefaultCode128Config();
       const bounds = calculateCode128Bounds(
         defaults.dataContent,
@@ -64,15 +72,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         defaults.bearerBars,
         defaults.bearerBox,
         defaults.hGauges,
-        defaults.quietMargins
+        defaults.quietMargins,
       );
 
       const f: BarcodeField = {
         id: `BC_SEC_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'BARCODE',
+        type: "BARCODE",
         barcodeType: defaults.barcodeType,
-        symbology: 'Code128',
+        symbology: "Code128",
         xMm: 5.0,
         yMm: 10.0,
         widthMm: bounds.widthMm,
@@ -83,7 +91,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         barHeightMm: defaults.barHeightMm,
         barHeightDots: Math.round(defaults.barHeightMm * 8),
         humanReadable: defaults.humanReadable,
-        humanReadablePos: 'BELOW',
+        humanReadablePos: "BELOW",
         dataContent: defaults.dataContent,
         bearerBars: defaults.bearerBars,
         bearerBox: defaults.bearerBox,
@@ -92,8 +100,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         autoCheckDigit: defaults.autoCheckDigit,
       };
       onAddField(f);
-      toast.success('Đã thêm mã vạch phụ Code128');
-    } else if (symbology === 'EAN128') {
+      toast.success("Đã thêm mã vạch phụ Code128");
+    } else if (symbology === "EAN128") {
       const eanConfig = getDefaultEan128Config();
       const built = buildEan128Data(eanConfig, existingFields);
       const magPercent = 25.0;
@@ -107,14 +115,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         false,
         false,
         false,
-        quietMargins
+        quietMargins,
       );
 
       const f: BarcodeField = {
         id: `BC_EAN_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'BARCODE',
-        symbology: 'EAN128',
+        type: "BARCODE",
+        symbology: "EAN128",
         xMm: 5.0,
         yMm: 10.0,
         widthMm: bounds.widthMm,
@@ -125,7 +133,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         barHeightMm,
         barHeightDots: Math.round(barHeightMm * 8),
         humanReadable: true,
-        humanReadablePos: 'BELOW',
+        humanReadablePos: "BELOW",
         dataContent: built.humanReadableText,
         ean128Config: eanConfig,
         bearerBars: false,
@@ -135,14 +143,56 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         autoCheckDigit: true,
       };
       onAddField(f);
-      toast.success('Đã thêm mã vạch phụ EAN128 (GS1-128)');
+      toast.success("Đã thêm mã vạch phụ EAN128 (GS1-128)");
+    } else if (symbology === "ITF") {
+      const defaults = getDefaultItfConfig();
+      const bounds = calculateItfBounds(
+        defaults.dataContent,
+        defaults.magPercent,
+        defaults.barHeightMm,
+        defaults.humanReadable,
+        defaults.bearerBars,
+        defaults.bearerBox,
+        defaults.hGauges,
+        defaults.quietMargins,
+        defaults.thickThinRatio,
+      );
+
+      const f: BarcodeField = {
+        id: `BC_ITF_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: "BARCODE",
+        barcodeType: defaults.barcodeType,
+        symbology: "ITF",
+        xMm: 5.0,
+        yMm: 10.0,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        rotation: 0,
+        mag: 2,
+        magPercent: defaults.magPercent,
+        thickThinRatio: defaults.thickThinRatio,
+        barHeightMm: defaults.barHeightMm,
+        barHeightDots: Math.round(defaults.barHeightMm * 8),
+        humanReadable: defaults.humanReadable,
+        humanReadableStyle: defaults.humanReadableStyle,
+        humanReadablePos: "BELOW",
+        dataContent: defaults.dataContent,
+        bearerBars: defaults.bearerBars,
+        bearerBox: defaults.bearerBox,
+        hGauges: defaults.hGauges,
+        quietMargins: defaults.quietMargins,
+        autoCheckDigit: defaults.autoCheckDigit,
+      };
+      onAddField(f);
+      toast.success("Đã thêm mã vạch phụ ITF");
     }
   };
 
   const createTextParams = (content: string) => {
     const isCij = isCijCoder(coderModel);
     if (isCij) {
-      const fontName = '5 high International';
+      const fontName = "5 high International";
       const bounds = calculateCijTextBounds(content, fontName);
       return {
         fontFace: fontName,
@@ -151,13 +201,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         heightMm: bounds.heightMm,
         xMm: 2.0,
         yMm: 0.0,
-        bold: false
+        bold: false,
       };
     } else {
       const pt = 11;
-      const bounds = calculateFieldTextBounds(content, 'Arial', pt, false, true);
+      const bounds = calculateFieldTextBounds(
+        content,
+        "Arial",
+        pt,
+        false,
+        true,
+      );
       return {
-        fontFace: 'Arial',
+        fontFace: "Arial",
         fontSizeDots: bounds.dots,
         fontSizePt: pt,
         pitch: pt,
@@ -165,24 +221,24 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         heightMm: bounds.heightMm,
         xMm: 5.0,
         yMm: 5.0,
-        bold: true
+        bold: true,
       };
     }
   };
 
   const addText = () => {
     guardAdd(() => {
-      const content = 'DefaultText';
+      const content = "DefaultText";
       const params = createTextParams(content);
       const f: TextField = {
         id: `TXT_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_FIXED',
-        textCategory: 'Fixed Text',
+        type: "TEXT_FIXED",
+        textCategory: "Fixed Text",
         rotation: 0,
         content,
         defaultText: content,
-        ...params
+        ...params,
       };
       onAddField(f);
     });
@@ -190,30 +246,30 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addTime = () => {
     guardAdd(() => {
-      const format = 'HH:mm';
-      const separator = 'Colon(:)';
+      const format = "HH:mm";
+      const separator = "Colon(:)";
       const content = formatTime(new Date(), format, separator);
       const params = createTextParams(content);
       const f: TextField = {
         id: `TIME_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_VARIABLE',
-        fieldType: 'time',
+        type: "TEXT_VARIABLE",
+        fieldType: "time",
         rotation: 0,
         content,
         defaultText: content,
         ...params,
         variableConfig: {
-          source: 'CLOCK',
-          formatString: format
+          source: "CLOCK",
+          formatString: format,
         },
         timeConfig: {
           format,
           separator,
-          timeToUse: 'Coder Time',
-          timeType: 'Current Time',
-          language: 'English'
-        }
+          timeToUse: "Coder Time",
+          timeType: "Current Time",
+          language: "English",
+        },
       };
       onAddField(f);
     });
@@ -221,37 +277,37 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const addDate = () => {
     guardAdd(() => {
-      const format = 'dd MM yyyy';
-      const separator = 'Space( )';
+      const format = "dd MM yyyy";
+      const separator = "Space( )";
       const content = formatDate(new Date(), format, separator);
       const params = createTextParams(content);
       const f: TextField = {
         id: `DATE_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_VARIABLE',
-        fieldType: 'date',
+        type: "TEXT_VARIABLE",
+        fieldType: "date",
         rotation: 0,
         content,
         defaultText: content,
         ...params,
         variableConfig: {
-          source: 'CLOCK',
-          formatString: format
+          source: "CLOCK",
+          formatString: format,
         },
         dateConfig: {
           format,
           separator,
-          dateToUse: 'Coder Date',
-          dateType: 'Current Date',
-          language: 'English',
+          dateToUse: "Coder Date",
+          dateType: "Current Date",
+          language: "English",
           userEntered: {
-            offsetUnits: 'Disabled',
+            offsetUnits: "Disabled",
             minOffset: 0,
             maxOffset: 0,
-            promptMessage: '',
-            promptValue: 'Default Value'
-          }
-        }
+            promptMessage: "",
+            promptValue: "Default Value",
+          },
+        },
       };
       onAddField(f);
     });
@@ -265,25 +321,25 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: TextField = {
         id: `CNT_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_VARIABLE',
-        fieldType: 'counter',
+        type: "TEXT_VARIABLE",
+        fieldType: "counter",
         rotation: 0,
         content,
         defaultText: content,
         ...params,
         counterConfig,
         variableConfig: {
-          source: 'COUNTER',
+          source: "COUNTER",
           counterConfig: {
             startVal: 0,
             endVal: 9999,
             stepSize: 1,
             currVal: 0,
-            padChar: '0',
+            padChar: "0",
             padLength: 4,
-            rollover: true
-          }
-        }
+            rollover: true,
+          },
+        },
       };
       onAddField(f);
     });
@@ -297,16 +353,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: TextField = {
         id: `PRC_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_FIXED',
-        fieldType: 'price',
+        type: "TEXT_FIXED",
+        fieldType: "price",
         rotation: 0,
         content,
         defaultText: content,
         priceConfig,
         variableConfig: {
-          source: 'PRICE'
+          source: "PRICE",
         },
-        ...params
+        ...params,
       };
       onAddField(f);
     });
@@ -317,18 +373,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: BarcodeField = {
         id: `BC_PRI_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'BARCODE',
+        type: "BARCODE",
         xMm: 5.0,
         yMm: 36.0,
         widthMm: 38.0,
         heightMm: 14.0,
         rotation: 0,
-        symbology: 'EAN13',
+        symbology: "EAN13",
         mag: 2,
         barHeightDots: 55,
         humanReadable: true,
-        humanReadablePos: 'BELOW',
-        dataContent: '8934567890128'
+        humanReadablePos: "BELOW",
+        dataContent: "8934567890128",
       };
       onAddField(f);
     });
@@ -345,17 +401,17 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: GraphicField = {
         id: `LOGO_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'GRAPHIC',
+        type: "GRAPHIC",
         xMm: 5.0,
         yMm: 5.0,
         widthMm: 16.0,
         heightMm: 16.0,
         rotation: 0,
-        shape: 'OUTLINE_BOX',
-        lineWidthDots: 2
+        shape: "OUTLINE_BOX",
+        lineWidthDots: 2,
       };
       onAddField(f);
-      toast.info('Đã thêm vùng chứa Logo đồ hoạ bitmap');
+      toast.info("Đã thêm vùng chứa Logo đồ hoạ bitmap");
     });
   };
 
@@ -364,14 +420,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: GraphicField = {
         id: `DRW_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'GRAPHIC',
+        type: "GRAPHIC",
         xMm: 2.0,
         yMm: 2.0,
         widthMm: 48.0,
         heightMm: 40.0,
         rotation: 0,
-        shape: 'OUTLINE_BOX',
-        lineWidthDots: 2
+        shape: "OUTLINE_BOX",
+        lineWidthDots: 2,
       };
       onAddField(f);
     });
@@ -382,15 +438,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       const f: TextField = {
         id: `BLK_${Date.now().toString().slice(-4)}`,
         name: generateNextFieldName(existingFields),
-        type: 'TEXT_FIXED',
+        type: "TEXT_FIXED",
         xMm: 5.0,
         yMm: 5.0,
         widthMm: 45.0,
         heightMm: 15.0,
         rotation: 0,
-        fontFace: 'Arial',
+        fontFace: "Arial",
         fontSizeDots: 18,
-        content: 'Dong 1: Hang san xuat\nDong 2: Tieu chuan ISO 9001'
+        content: "Dong 1: Hang san xuat\nDong 2: Tieu chuan ISO 9001",
       };
       onAddField(f);
     });
@@ -400,26 +456,36 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     <aside className="w-[110px] bg-[#646870] flex flex-col border-r border-slate-700 select-none shadow-md z-20 flex-shrink-0">
       {/* Toolbox Header matching screenshots */}
       <div className="bg-gradient-to-b from-[#e8ebee] to-[#cfd4d9] border-b border-[#9ba1a6] px-1 py-1 text-center shadow-sm">
-        <span className="font-bold text-[12px] text-slate-800 tracking-tight">CLARiSOFT Toolbox</span>
+        <span className="font-bold text-[12px] text-slate-800 tracking-tight">
+          CLARiSOFT Toolbox
+        </span>
       </div>
 
       {/* Buttons List */}
-      <div className={`flex-1 overflow-y-auto p-1.5 flex flex-col items-center gap-1.5 ${
-        !hasDocument ? 'opacity-30 pointer-events-none grayscale select-none' : ''
-      }`}>
+      <div
+        className={`flex-1 overflow-y-auto p-1.5 flex flex-col items-center gap-1.5 ${
+          !hasDocument
+            ? "opacity-30 pointer-events-none grayscale select-none"
+            : ""
+        }`}
+      >
         {/* 1. Text */}
         <button
           onClick={addText}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Text (ABC)"
         >
           <span className="font-serif font-black text-[22px] tracking-tighter leading-none text-white group-hover:scale-105 transition-transform drop-shadow">
             A<span className="text-[17px]">B</span>C
           </span>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Text</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Text
+          </span>
         </button>
 
         {/* 2. Time */}
@@ -427,7 +493,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addTime}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Time (Clock)"
         >
@@ -436,7 +504,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <div className="w-0.5 h-2 bg-slate-900 absolute -top-0.5" />
             <div className="w-2 h-0.5 bg-slate-900 absolute -right-0.5" />
           </div>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Time</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Time
+          </span>
         </button>
 
         {/* 3. Date */}
@@ -444,7 +514,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addDate}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Date (Calendar)"
         >
@@ -454,7 +526,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               18
             </div>
           </div>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Date</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Date
+          </span>
         </button>
 
         {/* 4. Counter */}
@@ -462,14 +536,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addCounter}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Counter (1 2 3)"
         >
           <div className="font-mono font-black text-[18px] leading-none text-white tracking-tighter group-hover:scale-105 transition-transform">
             1<sup className="text-[12px]">2</sup>3
           </div>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Counter</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Counter
+          </span>
         </button>
 
         {/* 5. Price */}
@@ -477,7 +555,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addPrice}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Price (£ $)"
         >
@@ -485,7 +565,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <span className="text-[15px] -mb-1">£</span>
             <span className="text-[13px]">$</span>
           </div>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Price</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Price
+          </span>
         </button>
 
         {/* 6. Secondary Barcode */}
@@ -493,7 +575,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addSecondaryBarcode}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Secondary Barcode"
         >
@@ -504,7 +588,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <div className="w-0.5 h-2 bg-slate-900" />
             <div className="w-1 h-full bg-slate-900" />
           </div>
-          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Sec Barcode</span>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">
+            Sec Barcode
+          </span>
         </button>
 
         {/* 7. Primary Barcode */}
@@ -512,7 +598,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addPrimaryBarcode}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Primary Barcode"
         >
@@ -523,7 +611,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <div className="w-0.5 h-2.5 bg-blue-700" />
             <div className="w-1 h-full bg-blue-700" />
           </div>
-          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Prim Barcode</span>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">
+            Prim Barcode
+          </span>
         </button>
 
         {/* 8. Logo */}
@@ -531,7 +621,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addLogo}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Logo / Image"
         >
@@ -539,7 +631,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <div className="w-2.5 h-2.5 rounded-full bg-amber-500 absolute top-0.5 left-1" />
             <div className="w-4 h-3 bg-emerald-700 rotate-45 absolute -bottom-1 -right-1" />
           </div>
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Logo</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Logo
+          </span>
         </button>
 
         {/* 9. Drawing */}
@@ -547,12 +641,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addDrawing}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Drawing / Box"
         >
           <div className="w-6 h-5 border-2 border-blue-400 bg-red-500/80 rounded-sm group-hover:scale-105 transition-transform" />
-          <span className="text-[11px] font-medium text-slate-200 mt-1">Drawing</span>
+          <span className="text-[11px] font-medium text-slate-200 mt-1">
+            Drawing
+          </span>
         </button>
 
         {/* 10. Text Block */}
@@ -560,7 +658,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addTextBlock}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Text Block"
         >
@@ -569,7 +669,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <div className="w-3/4 h-0.5 bg-slate-700" />
             <div className="w-full h-0.5 bg-slate-700" />
           </div>
-          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Text Block</span>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">
+            Text Block
+          </span>
         </button>
 
         {/* 11. Rich Text Block */}
@@ -577,18 +679,24 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={addTextBlock}
           disabled={!hasDocument}
           className={`w-full h-[62px] flex flex-col items-center justify-center rounded border shadow transition-colors group ${
-            !hasDocument ? 'bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed' : 'bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]'
+            !hasDocument
+              ? "bg-[#434750] border-[#333740] text-slate-400 cursor-not-allowed"
+              : "bg-[#535760] hover:bg-[#434750] active:bg-[#333740] text-white border-[#3b3f46]"
           }`}
           title="Rich Text Block"
         >
           <div className="w-6 h-5 bg-white border border-slate-600 rounded p-0.5 flex items-center justify-between group-hover:scale-105 transition-transform">
-            <span className="font-bold text-[8px] text-blue-700 leading-none">RT</span>
+            <span className="font-bold text-[8px] text-blue-700 leading-none">
+              RT
+            </span>
             <div className="flex flex-col gap-0.5 flex-1 ml-0.5">
               <div className="w-full h-0.5 bg-slate-700" />
               <div className="w-2/3 h-0.5 bg-slate-700" />
             </div>
           </div>
-          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">Rich Text</span>
+          <span className="text-[10px] font-medium text-slate-200 mt-1 text-center leading-tight">
+            Rich Text
+          </span>
         </button>
       </div>
 

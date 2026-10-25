@@ -244,6 +244,9 @@ export interface BarcodeField extends BaseField {
   autoCheckDigit?: boolean; // Tự tính check digit (mặc định: true)
   mergeConfig?: MergeFieldConfig; // Dữ liệu ghép trường khi barcodeType === 'Merge Field'
   ean128Config?: import('./ean128-helper').Ean128Config; // Cấu hình EAN128 GS1 Application Identifiers
+  thickThinRatio?: number; // Tỷ lệ nét dày/mỏng cho ITF (ví dụ: 2.5)
+  humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)'; // Định dạng số người đọc cho ITF
+  itfConfig?: import('./itf-helper').ItfConfig; // Cấu hình ITF
 }
 
 export interface GraphicField extends BaseField {
