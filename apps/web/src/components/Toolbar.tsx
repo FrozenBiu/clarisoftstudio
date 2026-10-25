@@ -15,6 +15,8 @@ import {
   buildEan128Data,
   getDefaultItfConfig,
   calculateItfBounds,
+  getDefaultPdf417Config,
+  calculatePdf417Bounds,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -186,6 +188,46 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       };
       onAddField(f);
       toast.success("Đã thêm mã vạch phụ ITF");
+    } else if (symbology === "PDF417") {
+      const defaults = getDefaultPdf417Config();
+      const bounds = calculatePdf417Bounds(
+        defaults.dataContent,
+        defaults.columns,
+        defaults.rows,
+        defaults.rowHeightMm,
+        defaults.moduleSizeMm,
+        defaults.pdf417Type,
+        defaults.errorCorrectionLevel
+      );
+
+      const f: BarcodeField = {
+        id: `BC_PDF_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: "BARCODE",
+        barcodeType: defaults.barcodeType,
+        symbology: "PDF417",
+        xMm: 5.0,
+        yMm: 10.0,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        rotation: 0,
+        mag: 2,
+        columns: defaults.columns,
+        rows: defaults.rows,
+        rowHeightMm: defaults.rowHeightMm,
+        barHeightMm: defaults.rowHeightMm,
+        barHeightDots: Math.round(defaults.rowHeightMm * 8),
+        moduleSizeMm: defaults.moduleSizeMm,
+        pdf417Type: defaults.pdf417Type,
+        errorCorrectionLevel: defaults.errorCorrectionLevel,
+        humanReadable: false,
+        humanReadablePos: "BELOW",
+        dataContent: defaults.dataContent,
+        pdf417Config: defaults,
+        quietMargins: false,
+      };
+      onAddField(f);
+      toast.success("Đã thêm mã vạch PDF417");
     }
   };
 

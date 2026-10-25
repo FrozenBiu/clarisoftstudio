@@ -47,6 +47,12 @@ import {
   parseEan128ConfigFromObjects
 } from './ean128-helper';
 import { calculateItfBounds } from './itf-helper';
+import {
+  calculatePdf417Bounds,
+  Pdf417Config,
+  Pdf417ErrorCorrectionLevel,
+  Pdf417Type
+} from './pdf417-helper';
 
 function extractString(val: any): string {
   if (val === undefined || val === null) return '';
@@ -664,6 +670,7 @@ export class CiffSerializer {
         const isCode128 = !bf.symbology || bf.symbology === 'Code128';
         const isEan128 = bf.symbology === 'EAN128';
         const isItf = bf.symbology === 'ITF';
+        const isPdf417 = bf.symbology === 'PDF417';
         const isMerge = bf.barcodeType === 'Merge Field' && bf.mergeConfig?.sourceFieldIds?.length;
 
         let dataNode: any;
@@ -706,6 +713,20 @@ export class CiffSerializer {
             return obj;
           });
           dataNode = { Object: objs };
+        } else if (bf.barcodeType === 'User Entered Text') {
+          const defaultTxt = bf.dataContent || '';
+          dataNode = {
+            Object: {
+              '@_Static': '0',
+              '@_Reference': '',
+              DataType: 0,
+              MaxNoOfChars: defaultTxt.length || 20,
+              Default: { '__cdata': defaultTxt },
+              VarText: {
+                UserEnterData: { '__cdata': defaultTxt }
+              }
+            }
+          };
         } else {
           dataNode = {
             Object: {
@@ -716,29 +737,38 @@ export class CiffSerializer {
           };
         }
 
-        const magVal = Math.round(
+        let magVal = Math.round(
           bf.magPercent ? bf.magPercent * 10 : (bf.mag ? bf.mag * 83.3 : 250)
         );
-        const bcHVal = Math.round(
+        let bcHVal = Math.round(
           bf.barHeightMm !== undefined
             ? bf.barHeightMm * 100
             : (bf.barHeightDots ? bf.barHeightDots * 8.47 : 617)
         );
 
+        if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const modMm = cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33;
+          const modSizeVal = Math.round(modMm * 100);
+          const rowHeightVal = cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5;
+          magVal = Math.round(modSizeVal * 20);
+          bcHVal = Math.round(rowHeightVal * 500);
+        }
+
         const barcodeNode: any = {
           Mag: magVal,
           BcH: bcHVal,
           HR: {
-            ...(bf.humanReadable !== false ? { HRDisplayed: 1 } : {}),
+            ...(!isPdf417 && bf.humanReadable !== false ? { HRDisplayed: 1 } : {}),
             HRFont: {
               Family: 'DontCare',
               Pitch: 20
             }
           },
-          CheckDigit: 1
+          ...(!isPdf417 ? { CheckDigit: 1 } : {})
         };
 
-        if (bf.quietMargins === false) {
+        if (isPdf417 || bf.quietMargins === false) {
           barcodeNode.QuietMargin = 0;
         }
 
@@ -781,6 +811,26 @@ export class CiffSerializer {
             c128Node.HGauge = 1;
           }
           barcodeNode.Code128 = c128Node;
+        } else if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const modMm = cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33;
+          const modSizeVal = Math.round(modMm * 100);
+          const rowHeightVal = cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5;
+          const colsVal = cfg?.columns ?? bf.columns ?? 4;
+          const rowsVal = cfg?.rows ?? bf.rows ?? 20;
+          const rawEc = cfg?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 0;
+          const ecVal = rawEc === 'Auto' ? 0 : Number(rawEc);
+          const isTruncated = (cfg?.pdf417Type ?? bf.pdf417Type) === 'Truncated';
+
+          const pdfNode: any = {
+            ModuleSize: modSizeVal,
+            RowHeight: rowHeightVal,
+            Columns: colsVal,
+            Rows: rowsVal,
+            ErrorCorrection: ecVal,
+            ...(isTruncated ? { Type: 'Truncated' } : {})
+          };
+          barcodeNode.PDF417 = pdfNode;
         } else if (bf.symbology) {
           barcodeNode[bf.symbology] = {};
         }
@@ -799,12 +849,24 @@ export class CiffSerializer {
             bf.thickThinRatio ?? 2.5
           );
           outWidthHMM = Math.round(bounds.symbolWidthMm * 100);
+        } else if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const bounds = calculatePdf417Bounds(
+            calcDataString,
+            cfg?.columns ?? bf.columns ?? 4,
+            cfg?.rows ?? bf.rows ?? 20,
+            cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5,
+            cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33,
+            cfg?.pdf417Type ?? bf.pdf417Type ?? 'Normal',
+            cfg?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 'Auto'
+          );
+          outWidthHMM = Math.round(bounds.widthMm * 100);
         }
 
         return {
           '@_Name': fieldName,
           FldType: 'Barcode',
-          ...(isCode128 || isEan128 || isItf ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
+          ...(isCode128 || isEan128 || isItf || isPdf417 ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
           ...(bf.nonPrinted ? { Displayed: 0 } : {}),
           X: xHMM,
           Y: yHMM,
@@ -1272,7 +1334,7 @@ export class CiffSerializer {
         const thickThinRatio = itfNode.Ratio !== undefined ? Number(itfNode.Ratio) : 2.5;
 
         // Kiểm tra Merge Field (Data.Object là mảng hoặc có DataType = 5 / SrcField)
-        let barcodeType: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database' = 'Fixed Text';
+        let barcodeType: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database' = 'Fixed Text';
         let mergeConfig: MergeFieldConfig | undefined;
         let ean128Config: Ean128Config | undefined;
 
@@ -1287,6 +1349,7 @@ export class CiffSerializer {
         } else if (rawObjs) {
           const objArr = Array.isArray(rawObjs) ? rawObjs : [rawObjs];
           const isMerge = objArr.some((o: any) => o.DataType === 5 || o.DataType === '5' || o.SrcField);
+          const isUserEnter = objArr.some((o: any) => o.VarText?.UserEnterData !== undefined);
           if (isMerge) {
             barcodeType = 'Merge Field';
             const sourceFieldIds: string[] = [];
@@ -1295,6 +1358,8 @@ export class CiffSerializer {
               if (srcName) sourceFieldIds.push(srcName);
             });
             mergeConfig = { sourceFieldIds };
+          } else if (isUserEnter) {
+            barcodeType = 'User Entered Text';
           }
           if (!content) {
             content = objArr.map((o: any) => extractString(o.Default) || '').join('');
@@ -1318,6 +1383,59 @@ export class CiffSerializer {
           );
           widthMm = itfBounds.widthMm;
           heightMm = itfBounds.heightMm;
+        }
+
+        const pdf417Node = bc.PDF417;
+        let pdf417Config: Pdf417Config | undefined;
+        let pdfColumns: number | undefined;
+        let pdfRows: number | undefined;
+        let pdfRowHeightMm: number | undefined;
+        let pdfModuleSizeMm: number | undefined;
+        let pdfErrorCorrectionLevel: Pdf417ErrorCorrectionLevel | undefined;
+        let pdf417Type: Pdf417Type | undefined;
+
+        if (pdf417Node || symbology === 'PDF417') {
+          const rawModSize = pdf417Node?.ModuleSize !== undefined ? Number(pdf417Node.ModuleSize) : 33;
+          pdfModuleSizeMm = rawModSize > 0 ? (rawModSize <= 2 ? rawModSize : rawModSize / 100) : 0.33;
+          pdfRowHeightMm = pdf417Node?.RowHeight !== undefined ? Number(pdf417Node.RowHeight) : 3;
+          pdfColumns = pdf417Node?.Columns !== undefined ? Number(pdf417Node.Columns) : 4;
+          pdfRows = pdf417Node?.Rows !== undefined ? Number(pdf417Node.Rows) : 20;
+          const rawEc = pdf417Node?.ErrorCorrection;
+          pdfErrorCorrectionLevel = rawEc !== undefined ? (rawEc === 'Auto' ? 'Auto' : (Number(rawEc) as any)) : 0;
+          const isTrunc =
+            pdf417Node?.Truncated === '1' ||
+            pdf417Node?.Truncated === 1 ||
+            pdf417Node?.Truncated === true ||
+            pdf417Node?.Type === 'Truncated';
+          pdf417Type = isTrunc ? 'Truncated' : 'Normal';
+
+          const isFixed = barcodeType === 'Fixed Text';
+          const pdfBounds = calculatePdf417Bounds(
+            content,
+            pdfColumns,
+            isFixed ? 90 : pdfRows,
+            pdfRowHeightMm,
+            pdfModuleSizeMm,
+            pdf417Type,
+            pdfErrorCorrectionLevel
+          );
+          widthMm = pdfBounds.widthMm;
+          heightMm = pdfBounds.heightMm;
+          if (isFixed) {
+            pdfRows = pdfBounds.actualRows;
+          }
+
+          pdf417Config = {
+            dataContent: content,
+            barcodeType: barcodeType as any,
+            pdf417Type,
+            columns: pdfColumns,
+            rows: pdfRows,
+            rowHeightMm: pdfRowHeightMm,
+            moduleSizeMm: pdfModuleSizeMm,
+            errorCorrectionLevel: pdfErrorCorrectionLevel ?? 'Auto',
+            mergeConfig
+          };
         }
 
         return {
@@ -1345,6 +1463,13 @@ export class CiffSerializer {
           barcodeType,
           mergeConfig,
           ean128Config,
+          pdf417Config,
+          columns: pdfColumns,
+          rows: pdfRows,
+          rowHeightMm: pdfRowHeightMm,
+          moduleSizeMm: pdfModuleSizeMm,
+          errorCorrectionLevel: pdfErrorCorrectionLevel,
+          pdf417Type,
           dataContent: content
         } as BarcodeField;
       }

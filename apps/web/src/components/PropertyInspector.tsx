@@ -26,6 +26,8 @@ import {
   calculateCode128Bounds,
   calculateEan128Bounds,
   calculateItfBounds,
+  calculatePdf417Bounds,
+  PDF417_MODULE_SIZES,
   getDefaultEan128Config,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
@@ -523,6 +525,25 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
       onChange({
         ...bf,
         magPercent: mag,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+      } as BarcodeField);
+    } else if (bf.symbology === "PDF417") {
+      const cfg = bf.pdf417Config;
+      const bounds = calculatePdf417Bounds(
+        bf.dataContent || "PDF417",
+        cfg?.columns ?? bf.columns ?? 4,
+        cfg?.rows ?? bf.rows ?? 20,
+        barHeight,
+        cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33,
+        cfg?.pdf417Type ?? bf.pdf417Type ?? 'Normal',
+        cfg?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 'Auto'
+      );
+      onChange({
+        ...bf,
+        rowHeightMm: barHeight,
         barHeightMm: barHeight,
         barHeightDots: Math.round(barHeight * 8),
         widthMm: bounds.widthMm,
@@ -1711,6 +1732,22 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                       widthMm: bounds.widthMm,
                       heightMm: bounds.heightMm,
                     } as BarcodeField);
+                  } else if (bf.symbology === "PDF417") {
+                    const bounds = calculatePdf417Bounds(
+                      newContent || "PDF417",
+                      bf.pdf417Config?.columns ?? bf.columns ?? 4,
+                      bf.pdf417Config?.rows ?? bf.rows ?? 20,
+                      bf.rowHeightMm || 5,
+                      bf.moduleSizeMm || 0.33,
+                      bf.pdf417Type || 'Normal',
+                      bf.errorCorrectionLevel || 'Auto'
+                    );
+                    onChange({
+                      ...bf,
+                      dataContent: newContent,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                    } as BarcodeField);
                   } else {
                     onChange({
                       ...field,
@@ -1742,17 +1779,196 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               >
                 <option value="Code128">Code 128</option>
                 <option value="EAN128">EAN-128 (GS1-128)</option>
+                <option value="ITF">ITF-14 (Thùng carton)</option>
+                <option value="PDF417">PDF417 (2D Mã xếp chồng)</option>
                 <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
                 <option value="EAN8">EAN-8</option>
                 <option value="UPCA">UPC-A</option>
                 <option value="Code39">Code 39</option>
-                <option value="ITF">ITF-14 (Thùng carton)</option>
                 <option value="DataMatrix">GS1 DataMatrix (Dược phẩm)</option>
                 <option value="QR">QR Code</option>
               </select>
             </div>
 
-            {(field as BarcodeField).symbology === "ITF" ? (
+            {(field as BarcodeField).symbology === "PDF417" ? (
+              <>
+                {(() => {
+                  const bf = field as BarcodeField;
+                  const cols = bf.pdf417Config?.columns ?? bf.columns ?? 4;
+                  const maxRows = bf.pdf417Config?.rows ?? bf.rows ?? 20;
+                  const rowH = bf.pdf417Config?.rowHeightMm ?? bf.rowHeightMm ?? 5;
+                  const modSize = bf.pdf417Config?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33;
+                  const type = bf.pdf417Config?.pdf417Type ?? bf.pdf417Type ?? 'Normal';
+                  const ec = bf.pdf417Config?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 'Auto';
+
+                  const updatePdf = (changes: Partial<BarcodeField>) => {
+                    const nextCols = changes.columns !== undefined ? changes.columns : cols;
+                    const nextRows = changes.rows !== undefined ? changes.rows : maxRows;
+                    const nextRowH = changes.rowHeightMm !== undefined ? changes.rowHeightMm : rowH;
+                    const nextMod = changes.moduleSizeMm !== undefined ? changes.moduleSizeMm : modSize;
+                    const nextType = changes.pdf417Type !== undefined ? changes.pdf417Type : type;
+                    const nextEc = changes.errorCorrectionLevel !== undefined ? changes.errorCorrectionLevel : ec;
+
+                    const bounds = calculatePdf417Bounds(
+                      bf.dataContent || 'PDF417',
+                      nextCols,
+                      nextRows,
+                      nextRowH,
+                      nextMod,
+                      nextType,
+                      nextEc
+                    );
+
+                    onChange({
+                      ...bf,
+                      ...changes,
+                      columns: nextCols,
+                      rows: nextRows,
+                      rowHeightMm: nextRowH,
+                      barHeightMm: nextRowH,
+                      moduleSizeMm: nextMod,
+                      pdf417Type: nextType,
+                      errorCorrectionLevel: nextEc,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                      pdf417Config: {
+                        ...(bf.pdf417Config || {}),
+                        dataContent: bf.dataContent || 'PDF417',
+                        barcodeType: bf.barcodeType || 'Fixed Text',
+                        pdf417Type: nextType,
+                        columns: nextCols,
+                        rows: nextRows,
+                        rowHeightMm: nextRowH,
+                        moduleSizeMm: nextMod,
+                        errorCorrectionLevel: nextEc,
+                      }
+                    } as BarcodeField);
+                  };
+
+                  return (
+                    <div className="space-y-2 text-xs">
+                      {/* Normal / Truncated */}
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1.5 shadow-sm flex items-center justify-between">
+                        <span className="text-slate-700 font-medium">Kiểu mã:</span>
+                        <div className="flex items-center gap-3">
+                          <label className="flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="pdfInspectorType"
+                              checked={type === 'Normal'}
+                              onChange={() => updatePdf({ pdf417Type: 'Normal' })}
+                              className="text-blue-600 focus:ring-blue-500"
+                            />
+                            <span>Normal</span>
+                          </label>
+                          <label className="flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="pdfInspectorType"
+                              checked={type === 'Truncated'}
+                              onChange={() => updatePdf({ pdf417Type: 'Truncated' })}
+                              className="text-blue-600 focus:ring-blue-500"
+                            />
+                            <span>Truncated</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        {/* Columns */}
+                        <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Số cột (Cols):
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={cols}
+                            onChange={(e) => updatePdf({ columns: Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1)) })}
+                            className="w-full text-slate-800 font-semibold focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Max Rows */}
+                        <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Hàng tối đa (Rows):
+                          </label>
+                          <input
+                            type="number"
+                            min={3}
+                            max={90}
+                            value={maxRows}
+                            onChange={(e) => updatePdf({ rows: Math.max(3, Math.min(90, parseInt(e.target.value, 10) || 3)) })}
+                            className="w-full text-slate-800 font-semibold focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Row Height */}
+                        <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Cao hàng (mm):
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={rowH}
+                            onChange={(e) => updatePdf({ rowHeightMm: Math.max(1, Math.min(50, parseFloat(e.target.value) || 1)) })}
+                            className="w-full text-slate-800 font-semibold focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Module Size */}
+                        <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Module (mm):
+                          </label>
+                          <select
+                            value={modSize.toFixed(2)}
+                            onChange={(e) => updatePdf({ moduleSizeMm: parseFloat(e.target.value) })}
+                            className="w-full bg-transparent text-slate-800 font-semibold focus:outline-none font-mono"
+                          >
+                            {PDF417_MODULE_SIZES.map((size) => (
+                              <option key={size} value={size.toFixed(2)}>
+                                {size.toFixed(2)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Error Correction */}
+                      <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Mức sửa lỗi (EC Level):
+                        </label>
+                        <select
+                          value={ec === 'Auto' ? 'Auto' : String(ec)}
+                          onChange={(e) => updatePdf({ errorCorrectionLevel: e.target.value === 'Auto' ? 'Auto' : (parseInt(e.target.value, 10) as any) })}
+                          className="w-full bg-transparent text-slate-800 font-semibold focus:outline-none"
+                        >
+                          <option value="Auto">Auto</option>
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((l) => (
+                            <option key={l} value={l}>Level {l}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  onClick={onOpenModal}
+                  className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
+                  <span>PDF417 Properties</span>
+                </button>
+              </>
+            ) : (field as BarcodeField).symbology === "ITF" ? (
               <>
                 {(() => {
                   const bf = field as BarcodeField;

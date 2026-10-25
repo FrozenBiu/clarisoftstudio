@@ -167,7 +167,7 @@ export interface BarcodeField extends BaseField {
     humanReadable: boolean;
     humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
     dataContent: string;
-    barcodeType?: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database';
+    barcodeType?: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database';
     magPercent?: number;
     barHeightMm?: number;
     bearerBars?: boolean;
@@ -175,11 +175,19 @@ export interface BarcodeField extends BaseField {
     hGauges?: boolean;
     quietMargins?: boolean;
     autoCheckDigit?: boolean;
+    userEnteredConfig?: UserEnteredConfig;
     mergeConfig?: MergeFieldConfig;
     ean128Config?: import('./ean128-helper').Ean128Config;
     thickThinRatio?: number;
     humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)';
     itfConfig?: import('./itf-helper').ItfConfig;
+    pdf417Config?: import('./pdf417-helper').Pdf417Config;
+    columns?: number;
+    rows?: number;
+    rowHeightMm?: number;
+    moduleSizeMm?: number;
+    errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel;
+    pdf417Type?: import('./pdf417-helper').Pdf417Type;
 }
 export interface GraphicField extends BaseField {
     type: 'GRAPHIC';

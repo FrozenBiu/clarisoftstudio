@@ -31,6 +31,12 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
             quietMargins: bf.quietMargins,
             thickThinRatio: bf.thickThinRatio,
             humanReadableStyle: bf.humanReadableStyle,
+            columns: bf.pdf417Config?.columns ?? bf.columns,
+            rows: bf.pdf417Config?.rows ?? bf.rows,
+            rowHeightMm: bf.pdf417Config?.rowHeightMm ?? bf.rowHeightMm,
+            eclevel: bf.pdf417Config?.errorCorrectionLevel ?? bf.errorCorrectionLevel,
+            moduleSizeMm: bf.pdf417Config?.moduleSizeMm ?? bf.moduleSizeMm,
+            truncated: (bf.pdf417Config?.pdf417Type ?? bf.pdf417Type) === 'Truncated',
           });
         }
       }

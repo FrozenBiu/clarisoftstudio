@@ -16,6 +16,7 @@ import {
 import { Code128PropertiesTab } from "./Code128PropertiesTab";
 import { Ean128PropertiesTab } from "./Ean128PropertiesTab";
 import { ItfPropertiesTab } from "./ItfPropertiesTab";
+import { Pdf417PropertiesTab } from "./Pdf417PropertiesTab";
 import { isCijCoder } from "../../lib/coderProfiles";
 import {
   CIJ_FONTS,
@@ -212,6 +213,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const isCode128 = isBarcode && (draftField as BarcodeField)?.symbology === "Code128";
   const isEan128 = isBarcode && (draftField as BarcodeField)?.symbology === "EAN128";
   const isItf = isBarcode && (draftField as BarcodeField)?.symbology === "ITF";
+  const isPdf417 = isBarcode && (draftField as BarcodeField)?.symbology === "PDF417";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
   const updateTimeField = (
@@ -574,13 +576,15 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     : isText
                       ? "Text Properties"
                       : isBarcode
-                        ? isItf
-                          ? "ITF Properties"
-                          : isEan128
-                            ? "EAN128 Properties"
-                            : isCode128
-                              ? "Code128 Properties"
-                              : "Barcode Properties"
+                        ? isPdf417
+                          ? "PDF417 Properties"
+                          : isItf
+                            ? "ITF Properties"
+                            : isEan128
+                              ? "EAN128 Properties"
+                              : isCode128
+                                ? "Code128 Properties"
+                                : "Barcode Properties"
                         : "Graphic Properties"}
           </span>
           <button
@@ -2028,7 +2032,14 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
           {/* BARCODE TAB */}
           {activeTab === "barcode" && isBarcode && (
-            isItf ? (
+            isPdf417 ? (
+              <Pdf417PropertiesTab
+                field={draftField as BarcodeField}
+                onChange={(updated) => setDraftField(updated)}
+                existingFields={existingFields}
+                onOpenMerger={() => setIsMergerOpen(true)}
+              />
+            ) : isItf ? (
               <ItfPropertiesTab
                 field={draftField as BarcodeField}
                 onChange={(updated) => setDraftField(updated)}

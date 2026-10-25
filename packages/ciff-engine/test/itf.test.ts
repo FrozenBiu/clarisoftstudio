@@ -48,10 +48,10 @@ const checkDigit = calculateItfCheckDigit('0501234512345');
 if (checkDigit !== 5) throw new Error(`Check digit: ${checkDigit} !== 5`);
 console.log('3. Tính toán Check Digit (Mod 10): HỢP LỆ');
 
-const euroFormatted = formatItfHumanReadable('05012345123455', 'European');
+const euroFormatted = formatItfHumanReadable('05012345123455', 'European (ITF14)');
 if (euroFormatted !== '050 12345 12345 5') throw new Error(`European formatting: ${euroFormatted}`);
 
-const usFormatted = formatItfHumanReadable('05012345123455', 'US');
+const usFormatted = formatItfHumanReadable('05012345123455', 'US (ITF14)');
 if (usFormatted !== '0 50 12345 12345 5') throw new Error(`US formatting: ${usFormatted}`);
 console.log('4. Định dạng Human Readable (European & US): HỢP LỆ');
 

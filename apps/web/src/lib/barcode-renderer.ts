@@ -16,6 +16,12 @@ export interface BarcodeRenderOptions {
   quietMargins?: boolean;
   thickThinRatio?: number;
   humanReadableStyle?: ItfHumanReadableStyle;
+  columns?: number;
+  rows?: number;
+  rowHeightMm?: number;
+  eclevel?: number | string;
+  moduleSizeMm?: number;
+  truncated?: boolean;
 }
 
 export async function renderBarcodeDataUrl(
@@ -364,6 +370,42 @@ export async function renderBarcodeDataUrl(
       }
     } catch (e) {
       console.warn('ITF renderer error, falling back:', e);
+    }
+  }
+
+  // XỬ LÝ RIÊNG CHO PDF417 VỚI COLUMNS, ROWS, ERROR CORRECTION VÀ TRUNCATED
+  if (bcid === 'pdf417') {
+    try {
+      const cols = options?.columns ?? 4;
+      const rows = options?.rows ?? 20;
+      const rh = options?.rowHeightMm ?? options?.barHeightMm ?? 5;
+      const rowheight = Math.max(1, Math.round((rh * 2) / 3));
+      const isTrunc = !!options?.truncated;
+
+      const bwipOpts: any = {
+        bcid: 'pdf417',
+        text: formattedText || 'PDF417',
+        scale: 2,
+        columns: cols,
+        rows: rows,
+        rowheight: rowheight,
+        truncated: isTrunc,
+        monochrome: true,
+        paddingwidth: 0,
+        paddingheight: 0,
+      };
+
+      if (options?.eclevel !== undefined && options.eclevel !== 'Auto') {
+        const ec = Number(options.eclevel);
+        if (!isNaN(ec) && ec >= 0 && ec <= 8) {
+          bwipOpts.eclevel = ec;
+        }
+      }
+
+      bwipjs.toCanvas(canvas, bwipOpts);
+      return canvas.toDataURL('image/png');
+    } catch (e) {
+      console.warn('PDF417 renderer error, falling back:', e);
     }
   }
 

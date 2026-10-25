@@ -234,7 +234,7 @@ export interface BarcodeField extends BaseField {
   humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
   dataContent: string;
   // Các tuỳ chọn mở rộng cho Secondary Barcode (Code128, etc.) theo chuẩn CLARiSOFT:
-  barcodeType?: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database';
+  barcodeType?: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database';
   magPercent?: number; // % độ phóng đại (ví dụ: 25.0)
   barHeightMm?: number; // Chiều cao vạch theo mm (ví dụ: 10.00)
   bearerBars?: boolean; // Khung thanh ngang trên và dưới
@@ -242,11 +242,19 @@ export interface BarcodeField extends BaseField {
   hGauges?: boolean; // Vạch chữ H ở lề
   quietMargins?: boolean; // Vùng trống hai bên (mặc định: true)
   autoCheckDigit?: boolean; // Tự tính check digit (mặc định: true)
+  userEnteredConfig?: UserEnteredConfig; // Dữ liệu khi barcodeType === 'User Entered Text'
   mergeConfig?: MergeFieldConfig; // Dữ liệu ghép trường khi barcodeType === 'Merge Field'
   ean128Config?: import('./ean128-helper').Ean128Config; // Cấu hình EAN128 GS1 Application Identifiers
   thickThinRatio?: number; // Tỷ lệ nét dày/mỏng cho ITF (ví dụ: 2.5)
   humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)'; // Định dạng số người đọc cho ITF
   itfConfig?: import('./itf-helper').ItfConfig; // Cấu hình ITF
+  pdf417Config?: import('./pdf417-helper').Pdf417Config; // Cấu hình PDF417
+  columns?: number; // Số cột PDF417
+  rows?: number; // Số hàng tối đa PDF417
+  rowHeightMm?: number; // Chiều cao hàng PDF417 (mm)
+  moduleSizeMm?: number; // Kích thước module PDF417 (mm)
+  errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel; // Mức sửa lỗi PDF417
+  pdf417Type?: import('./pdf417-helper').Pdf417Type; // Normal hoặc Truncated
 }
 
 export interface GraphicField extends BaseField {
