@@ -67,8 +67,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   };
 
   const handleSelectSymbology = (symbology: SecondaryBarcodeSymbology) => {
+    const isCij = isCijCoder(coderModel);
+
+    if (isCij && (symbology === "PDF417" || symbology === "GS1 DataBar Expanded")) {
+      toast.error(`Máy in ${coderModel || "CIJ"} không hỗ trợ mã vạch "${symbology}".`);
+      return;
+    }
+
     if (symbology === "Code128") {
       const defaults = getDefaultCode128Config();
+      if (isCij) {
+        defaults.magPercent = 84.7;
+        defaults.barHeightMm = 2.12;
+      }
       const bounds = calculateCode128Bounds(
         defaults.dataContent,
         defaults.magPercent,
@@ -109,8 +120,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     } else if (symbology === "EAN128") {
       const eanConfig = getDefaultEan128Config();
       const built = buildEan128Data(eanConfig, existingFields);
-      const magPercent = 25.0;
-      const barHeightMm = 6.0;
+      const magPercent = isCij ? 42.3 : 25.0;
+      const barHeightMm = isCij ? 25.0 : 6.0;
       const quietMargins = false;
       const bounds = calculateEan128Bounds(
         eanConfig,
@@ -151,6 +162,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       toast.success("Đã thêm mã vạch phụ EAN128 (GS1-128)");
     } else if (symbology === "ITF") {
       const defaults = getDefaultItfConfig();
+      if (isCij) {
+        defaults.magPercent = 84.6;
+        defaults.thickThinRatio = 2.5;
+      }
       const bounds = calculateItfBounds(
         defaults.dataContent,
         defaults.magPercent,
@@ -785,6 +800,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         isOpen={isSymbologyModalOpen}
         onClose={() => setIsSymbologyModalOpen(false)}
         onSelect={handleSelectSymbology}
+        coderModel={coderModel}
       />
     </aside>
   );

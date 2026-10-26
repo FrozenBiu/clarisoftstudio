@@ -10,6 +10,11 @@ export const ITF_MAGNIFICATION_PRESETS = [
 ];
 
 /**
+ * Danh sách tỷ lệ phóng đại của ITF trên dòng máy in phun liên tục Videojet CIJ
+ */
+export const CIJ_ITF_MAGNIFICATIONS = [42.3, 84.6, 127.0];
+
+/**
  * Danh sách tỷ lệ nét dày / nét mỏng (Thick Thin Ratio) của ITF trong CLARiSOFT
  */
 export const ITF_THICK_THIN_RATIOS = [

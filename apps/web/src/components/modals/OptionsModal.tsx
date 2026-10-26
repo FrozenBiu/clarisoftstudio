@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -24,6 +25,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [commType, setCommType] = useState<'serial' | 'tcp'>('tcp');
   const [ipAddress, setIpAddress] = useState<string>('192.168.1.100');
   const [port, setPort] = useState<number>(3001);
+
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "OptionsModal");
 
   if (!isOpen) return null;
 

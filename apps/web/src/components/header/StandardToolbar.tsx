@@ -54,6 +54,7 @@ interface StandardToolbarProps {
   onRedo?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
+  isPropertiesOpen?: boolean;
 }
 
 export const StandardToolbar: React.FC<StandardToolbarProps> = ({
@@ -79,7 +80,8 @@ export const StandardToolbar: React.FC<StandardToolbarProps> = ({
   onUndo,
   onRedo,
   canUndo = false,
-  canRedo = false
+  canRedo = false,
+  isPropertiesOpen = false
 }) => {
   const isMultiSelected = !!doc && selectedFieldIds.length >= 2;
   return (
@@ -143,11 +145,11 @@ export const StandardToolbar: React.FC<StandardToolbarProps> = ({
       {/* Cut, Copy, Paste, Delete */}
       <button
         onClick={onCutSelected || onDeleteSelected}
-        disabled={!doc || selectedFieldIds.length === 0}
+        disabled={!doc || selectedFieldIds.length === 0 || isPropertiesOpen}
         className={`p-1.5 rounded text-slate-700 ${
-          !doc || selectedFieldIds.length === 0 ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+          !doc || selectedFieldIds.length === 0 || isPropertiesOpen ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
         }`}
-        title="Cut (Ctrl+X)"
+        title={isPropertiesOpen ? "Đóng hộp thoại Properties để cắt" : "Cut (Ctrl+X)"}
       >
         <Scissors className="w-4 h-4" />
       </button>
@@ -173,11 +175,11 @@ export const StandardToolbar: React.FC<StandardToolbarProps> = ({
       </button>
       <button
         onClick={onDeleteSelected}
-        disabled={!doc || selectedFieldIds.length === 0}
+        disabled={!doc || selectedFieldIds.length === 0 || isPropertiesOpen}
         className={`p-1.5 rounded text-slate-700 ${
-          !doc || selectedFieldIds.length === 0 ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
+          !doc || selectedFieldIds.length === 0 || isPropertiesOpen ? 'opacity-35 cursor-not-allowed' : 'hover:bg-slate-200'
         }`}
-        title="Delete (Del)"
+        title={isPropertiesOpen ? "Đóng hộp thoại Properties để xoá" : "Delete (Del)"}
       >
         <Trash2 className="w-4 h-4 text-red-600" />
       </button>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { CiffDocument, CiffSubImage } from '@claritysoft/ciff-engine';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface FilePropertiesModalProps {
   isOpen: boolean;
@@ -58,17 +59,8 @@ export const FilePropertiesModal: React.FC<FilePropertiesModalProps> = ({
     }
   }, [doc, isOpen, hasMultiSub]);
 
-  // Phím tắt Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen, onClose });
 
   // Kéo thả hộp thoại tự do theo Title Bar
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {

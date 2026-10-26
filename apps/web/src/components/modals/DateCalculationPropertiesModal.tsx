@@ -6,6 +6,7 @@ import {
   formatCalculationPreview,
 } from '../../lib/dateFormatter';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface DateCalculationPropertiesModalProps {
   isOpen: boolean;
@@ -56,15 +57,8 @@ export const DateCalculationPropertiesModal: React.FC<DateCalculationPropertiesM
     }
   }, [isOpen, position]);
 
-  // Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "DateCalculationPropertiesModal");
 
   // Kéo thả (drag & drop)
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {

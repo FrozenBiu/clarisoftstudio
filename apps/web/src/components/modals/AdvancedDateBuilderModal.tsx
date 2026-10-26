@@ -8,6 +8,7 @@ import {
   normalizeDateTokens,
   DATE_SEPARATOR_CHAR_MAP,
 } from "../../lib/dateFormatter";
+import { useModalEscHandler } from "../../hooks/useModalEscHandler";
 
 interface AdvancedDateBuilderModalProps {
   isOpen: boolean;
@@ -78,15 +79,8 @@ export const AdvancedDateBuilderModal: React.FC<
     }
   }, [isOpen, position]);
 
-  // Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen, onClose });
 
   // Xử lý kéo thả (drag & drop)
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {

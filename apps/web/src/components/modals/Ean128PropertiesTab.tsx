@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { 
   BarcodeField, 
-  CODE128_MAGNIFICATION_PRESETS, 
+  CODE128_MAGNIFICATION_PRESETS,
+  CIJ_EAN128_MAGNIFICATIONS,
   calculateEan128Bounds,
   buildEan128Data,
   getDefaultEan128Config,
@@ -9,17 +10,20 @@ import {
   CiffField 
 } from '@claritysoft/ciff-engine';
 import { Ean128BuilderModal } from './Ean128BuilderModal';
+import { isCijCoder } from '../../lib/coderProfiles';
 
 interface Ean128PropertiesTabProps {
   field: BarcodeField;
   onChange: (updatedField: BarcodeField) => void;
   existingFields?: CiffField[];
+  coderModel?: string;
 }
 
 export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
   field,
   onChange,
   existingFields = [],
+  coderModel,
 }) => {
   const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
 
@@ -131,17 +135,27 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
             <label className="block text-slate-600 dark:text-slate-400 mb-1">
               Magnification (%):
             </label>
-            <select
-              value={magPercent}
-              onChange={(e) => updateProps({ magPercent: parseFloat(e.target.value) })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-            >
-              {CODE128_MAGNIFICATION_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>
-                  {preset.toFixed(1)}%
-                </option>
-              ))}
-            </select>
+            {(() => {
+              const isCij = isCijCoder(coderModel);
+              const basePresets = isCij ? CIJ_EAN128_MAGNIFICATIONS : CODE128_MAGNIFICATION_PRESETS;
+              const presets = basePresets.includes(magPercent)
+                ? basePresets
+                : [...basePresets, magPercent].sort((a, b) => a - b);
+
+              return (
+                <select
+                  value={magPercent}
+                  onChange={(e) => updateProps({ magPercent: parseFloat(e.target.value) })}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                >
+                  {presets.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset.toFixed(1)}
+                    </option>
+                  ))}
+                </select>
+              );
+            })()}
           </div>
 
           <div>

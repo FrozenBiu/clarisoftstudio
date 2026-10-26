@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface DownloadModalProps {
   isOpen: boolean;
@@ -21,6 +22,9 @@ export const DownloadModal: React.FC<DownloadModalProps> = ({
   const [unlimited, setUnlimited] = useState<boolean>(true);
   const [resetOnStartup, setResetOnStartup] = useState<boolean>(false);
   const [imageOption, setImageOption] = useState<'download' | 'select' | 'printToFile'>('select');
+
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "DownloadModal");
 
   if (!isOpen) return null;
 

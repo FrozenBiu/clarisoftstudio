@@ -4,6 +4,7 @@ import {
   formatTokens,
   TimeSeparatorType
 } from '../../lib/timeFormatter';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface AdvancedTimeBuilderModalProps {
   isOpen: boolean;
@@ -68,17 +69,8 @@ export const AdvancedTimeBuilderModal: React.FC<AdvancedTimeBuilderModalProps> =
     }
   }, [isOpen, position]);
 
-  // Phím tắt Escape
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen, onClose });
 
   // Xử lý kéo thả (drag & drop) theo Title Bar
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {

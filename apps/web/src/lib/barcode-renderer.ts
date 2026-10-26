@@ -28,11 +28,42 @@ export interface BarcodeRenderOptions {
   compositeBarcodeData?: string;
 }
 
+let ocrbFontLoaded = false;
+
+export async function ensureOcrbFontLoaded(): Promise<void> {
+  if (ocrbFontLoaded || typeof window === 'undefined' || !document?.fonts) {
+    return;
+  }
+  try {
+    const hasFont = Array.from(document.fonts).some(f => f.family === 'OCRB');
+    if (!hasFont) {
+      try {
+        const fontFace = new FontFace('OCRB', 'url(/fonts/Ocrb.ttf)');
+        const loadedFace = await fontFace.load();
+        document.fonts.add(loadedFace);
+      } catch {
+        try {
+          const fontFaceRel = new FontFace('OCRB', 'url(./fonts/Ocrb.ttf)');
+          const loadedFaceRel = await fontFaceRel.load();
+          document.fonts.add(loadedFaceRel);
+        } catch {}
+      }
+    }
+    await document.fonts.load('16px "OCRB"');
+    await document.fonts.ready;
+    ocrbFontLoaded = true;
+  } catch (e) {
+    console.warn('ensureOcrbFontLoaded warning:', e);
+  }
+}
+
 export async function renderBarcodeDataUrl(
   symbology: string,
   text: string,
   options?: BarcodeRenderOptions
 ): Promise<string> {
+  await ensureOcrbFontLoaded();
+
   const bcidMap: Record<string, string> = {
     Code128: 'code128',
     EAN128: 'gs1-128',
@@ -134,7 +165,7 @@ export async function renderBarcodeDataUrl(
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
-            ctx.font = `bold ${fontSize}px "Lucida Console", "Courier New", Consolas, monospace`;
+            ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
             try {
               (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
             } catch {}
@@ -317,7 +348,7 @@ export async function renderBarcodeDataUrl(
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
-          ctx.font = `bold ${fontSize}px "Lucida Console", "Courier New", Consolas, monospace`;
+          ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
           try {
             (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
           } catch {}
@@ -558,8 +589,12 @@ export async function renderBarcodeDataUrl(
       const widthMm = options?.widthMm || 38.67;
       const heightMm = options?.heightMm || 7.50;
 
-      // Chiều cao chữ theo chuẩn CLARiSOFT: 1.83mm tại 50.5% mag (3.624 * mag / 100)
-      const hrHeightMm = Math.round(3.624 * (mag / 100) * 100) / 100;
+      // Chiều cao chữ theo chuẩn CLARiSOFT: 2.74mm tại 75.7% mag (đồng bộ với calculateGs1DatabarBounds)
+      let hrHeightMm = Math.round((mag / 101.0) * 3.66 * 100) / 100;
+      if (Math.abs(mag - 50.5) < 0.5) hrHeightMm = 1.83;
+      else if (Math.abs(mag - 75.7) < 0.5) hrHeightMm = 2.74;
+      else if (Math.abs(mag - 101.0) < 0.5) hrHeightMm = 3.66;
+
       const barsHeightMm = Math.max(1, heightMm - hrHeightMm);
 
       // Giữ nguyên 100% pixel gốc của vạch barcode để không bị co dãn nhòe cạnh
@@ -578,32 +613,38 @@ export async function renderBarcodeDataUrl(
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(barcodeCanvas, 0, 0, canvas.width, barsHeightPx);
 
-        // Chuỗi chữ hiển thị chuẩn GS1 CLARiSOFT: có khoảng cách giữa (AI) và Data: (01) 05012345123455 (10) abc123
-        const rawText = (formattedText || '').split('|')[0] || '(01)05012345123455';
-        const displayText = rawText
-          .replace(/\((\d+)\)/g, '($1) ')
-          .replace(/\s+/g, ' ')
-          .replace(/(\S)\s*\(/g, '$1 (')
-          .trim();
+        // Chuỗi chữ hiển thị chuẩn GS1 CLARiSOFT: liền mạch không có khoảng cách thừa: (01)05012345123455
+        let rawText = (formattedText || '').split('|')[0] || '(01)05012345123455';
+        if (!rawText.includes('(') && rawText.startsWith('01') && rawText.length >= 16) {
+          rawText = `(01)${rawText.slice(2)}`;
+        }
+        const displayText = rawText.trim();
 
-        // Font chữ Arial đậm bo tròn rõ nét chuẩn xác 100% như Videojet CLARiSOFT
-        let fontSizePx = Math.max(16, Math.round(textHeightPx * 0.84));
-        ctx.font = `bold ${fontSizePx}px Arial, "Helvetica Neue", "Segoe UI", sans-serif`;
+        // Font chữ OCR-B chuẩn quốc tế ISO 1073-2 cho GS1 và máy in Videojet CLARiSOFT
+        let fontSizePx = Math.max(14, Math.round(textHeightPx * 0.85));
+        ctx.font = `normal ${fontSizePx}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", monospace`;
 
         // Tự động căn chỉnh font để luôn vừa vặn bề ngang
         const textWidth = ctx.measureText(displayText).width;
         const maxTextWidth = canvas.width * 0.98;
         if (textWidth > maxTextWidth && textWidth > 0) {
-          fontSizePx = Math.max(12, Math.floor(fontSizePx * (maxTextWidth / textWidth)));
-          ctx.font = `bold ${fontSizePx}px Arial, "Helvetica Neue", "Segoe UI", sans-serif`;
+          fontSizePx = Math.max(10, Math.floor(fontSizePx * (maxTextWidth / textWidth)));
+          ctx.font = `normal ${fontSizePx}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", monospace`;
         }
 
         ctx.imageSmoothingEnabled = true;
         ctx.fillStyle = '#000000';
+
+        // Căn giữa chuỗi chữ theo cả trục X và trục Y trong vùng Human Readable
+        const metrics = ctx.measureText(displayText);
+        const ascent = metrics.actualBoundingBoxAscent || fontSizePx * 0.72;
+        const descent = metrics.actualBoundingBoxDescent || 0;
+        const textCenterY = barsHeightPx + (textHeightPx / 2);
+        const baselineY = Math.round(textCenterY + (ascent - descent) / 2);
+
         ctx.textAlign = 'center';
-        // Khung bao sát vào mép dưới của chữ (zero bottom padding) giống chuẩn CLARiSOFT gốc
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(displayText, canvas.width / 2, canvas.height);
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(displayText, canvas.width / 2, baselineY);
 
         return canvas.toDataURL('image/png');
       }

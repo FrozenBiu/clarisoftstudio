@@ -130,8 +130,15 @@ export function calculateGs1DatabarBounds(
   const humanReadable =
     overrideHr !== undefined ? overrideHr : config.humanReadable !== false;
 
-  // X-dimension chuẩn Videojet CLARiSOFT: 1/6 mm tại 50.5% mag (tương đương 1/3 mm tại 101.0% mag)
-  const xDimMm = (mag / 50.5) * (1 / 6);
+  // X-dimension chuẩn Videojet CLARiSOFT theo các mức Magnification
+  let xDimMm = (mag / 50.5) * (1 / 6);
+  if (Math.abs(mag - 75.7) < 0.5) xDimMm = 0.25;
+  else if (Math.abs(mag - 25.2) < 0.5) xDimMm = 1 / 12;
+  else if (Math.abs(mag - 50.5) < 0.5) xDimMm = 1 / 6;
+  else if (Math.abs(mag - 101.0) < 0.5) xDimMm = 1 / 3;
+  else if (Math.abs(mag - 126.2) < 0.5) xDimMm = 5 / 12;
+  else if (Math.abs(mag - 151.5) < 0.5) xDimMm = 0.5;
+  else if (Math.abs(mag - 176.7) < 0.5) xDimMm = 7 / 12;
 
   // Lấy dữ liệu chuỗi GS1 dạng (AI)Data
   let linearText = '';
@@ -226,13 +233,31 @@ export function calculateGs1DatabarBounds(
 
   const widthMm = Math.round(modules * xDimMm * 100) / 100;
 
-  // Chiều cao:
-  // - Chiều cao các hàng vạch: rows * barHeight
-  // - Phần Composite (nếu có): chuẩn CLARiSOFT thêm ~4.08mm tại 101% mag (tương đương 30.42mm tổng khi 2 hàng barH=11.34), ~3.97mm tại 50.5%
-  // - Phần Human Readable Text: chuẩn CLARiSOFT bao sát mép dưới chữ (1.83mm tại 50.5% mag, tương đương 3.66mm tại 101.0% mag)
+  // Chiều cao chuẩn Videojet CLARiSOFT:
+  // - Chiều cao các hàng vạch: rows * barHeight (8.50mm tại 75.7% mag)
+  // - Chiều cao Human Readable Text:
+  //   + 1.83mm tại 50.5% mag
+  //   + 2.74mm tại 75.7% mag
+  //   + 3.66mm tại 101.0% mag
+  let hrHeightMm = 0;
+  if (humanReadable) {
+    if (Math.abs(mag - 50.5) < 0.5) hrHeightMm = 1.83;
+    else if (Math.abs(mag - 75.7) < 0.5) hrHeightMm = 2.74;
+    else if (Math.abs(mag - 101.0) < 0.5) hrHeightMm = 3.66;
+    else hrHeightMm = Math.round((mag / 101.0) * 3.66 * 100) / 100;
+  }
+
+  // - Phần Composite Component:
+  //   + 2.51mm tại 75.7% mag (tổng baseHeight 8.50 + 2.51 + 2.74 = 13.75mm chuẩn xác 100%)
+  //   + 4.08mm tại 101.0% mag (tổng baseHeight 22.68 + 4.08 + 3.66 = 30.42mm)
+  let compositeExtra = 0;
+  if (hasComposite) {
+    if (Math.abs(mag - 75.7) < 0.5) compositeExtra = 2.51;
+    else if (Math.abs(mag - 101.0) < 0.5) compositeExtra = 4.08;
+    else compositeExtra = Math.round((mag / 101.0) * 4.08 * 100) / 100;
+  }
+
   const baseHeight = rows * barHeight;
-  const compositeExtra = hasComposite ? Math.round((3.86 + 0.22 * (mag / 100)) * 100) / 100 : 0;
-  const hrHeightMm = humanReadable ? Math.round(3.624 * (mag / 100) * 100) / 100 : 0;
   const heightMm = Math.round((baseHeight + compositeExtra + hrHeightMm) * 100) / 100;
 
   return {

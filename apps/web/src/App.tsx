@@ -106,6 +106,7 @@ export function App() {
         onOpenOptionsModal={() => setModalOpen('isOptionsOpen', true)}
         onOpenPropertiesModal={() => setModalOpen('isPropertiesOpen', true)}
         onOpenFilePropertiesModal={() => setModalOpen('isFilePropertiesOpen', true)}
+        isPropertiesOpen={modals.isPropertiesOpen}
         onDeleteSelected={deleteSelectedField}
         onDuplicateSelected={duplicateSelectedField}
         onCutSelected={cutSelectedFields}

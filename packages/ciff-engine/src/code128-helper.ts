@@ -9,6 +9,11 @@ export const CODE128_MAGNIFICATION_PRESETS = [
   166.7, 175.0, 183.3, 191.7, 200.0, 208.3
 ];
 
+/**
+ * Danh sách tỷ lệ phóng đại của Code128 trên dòng máy in phun liên tục Videojet CIJ (VJ1880, VJ1860, VJ15x0, VJ16x0)
+ */
+export const CIJ_CODE128_MAGNIFICATIONS = [42.3, 84.7, 127.0, 169.3, 211.7];
+
 export interface Code128Config {
   dataContent: string;
   barcodeType: 'Fixed Text' | 'Merge Field' | 'CLARiSOFT Database';

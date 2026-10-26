@@ -93,6 +93,38 @@ function getCiffBuffer(content) {
   return Buffer.from(content, 'utf8');
 }
 
+// Quản lý cấu hình người dùng & lưu vết thư mục mở lần cuối
+function getSettingsFilePath() {
+  try {
+    return path.join(app.getPath('userData'), 'user-settings.json');
+  } catch (e) {
+    return path.join(__dirname, 'user-settings.json');
+  }
+}
+
+function loadUserSettings() {
+  try {
+    const file = getSettingsFilePath();
+    if (fs.existsSync(file)) {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    }
+  } catch (e) {
+    console.warn('Lỗi đọc user-settings.json:', e);
+  }
+  return {};
+}
+
+function saveUserSettings(settings) {
+  try {
+    const file = getSettingsFilePath();
+    const current = loadUserSettings();
+    const updated = { ...current, ...settings };
+    fs.writeFileSync(file, JSON.stringify(updated, null, 2), 'utf8');
+  } catch (e) {
+    console.warn('Lỗi ghi user-settings.json:', e);
+  }
+}
+
 // IPC Handlers
 ipcMain.handle('app:setTitle', async (event, title) => {
   if (mainWindow && typeof title === 'string') {
@@ -106,15 +138,23 @@ ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content, filePath
   if (filePath && !saveAs) {
     try {
       fs.writeFileSync(filePath, getCiffBuffer(content));
+      const lastDir = path.dirname(filePath);
+      saveUserSettings({ lastDirectory: lastDir });
       return { success: true, filePath };
     } catch (err) {
       return { success: false, error: err.message };
     }
   }
 
+  const settings = loadUserSettings();
+  let defaultSavePath = filePath || defaultName || 'TEMPLATE.ciff';
+  if (!filePath && settings.lastDirectory && fs.existsSync(settings.lastDirectory)) {
+    defaultSavePath = path.join(settings.lastDirectory, defaultName || 'TEMPLATE.ciff');
+  }
+
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Lưu bản tin CIFF',
-    defaultPath: filePath || defaultName || 'TEMPLATE.ciff',
+    defaultPath: defaultSavePath,
     filters: [
       { name: 'Videojet CIFF Files (*.ciff)', extensions: ['ciff'] },
       { name: 'XML Files (*.xml)', extensions: ['xml'] },
@@ -124,23 +164,40 @@ ipcMain.handle('dialog:saveCiff', async (event, { defaultName, content, filePath
 
   if (!result.canceled && result.filePath) {
     fs.writeFileSync(result.filePath, getCiffBuffer(content));
+    const lastDir = path.dirname(result.filePath);
+    saveUserSettings({ lastDirectory: lastDir });
     return { success: true, filePath: result.filePath };
   }
   return { success: false, canceled: true };
 });
 
-ipcMain.handle('dialog:openCiff', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {
+ipcMain.handle('dialog:openCiff', async (event, options) => {
+  const settings = loadUserSettings();
+  let defaultPath = options && options.defaultPath;
+  if (!defaultPath && settings.lastDirectory && fs.existsSync(settings.lastDirectory)) {
+    defaultPath = settings.lastDirectory;
+  }
+
+  const dialogOptions = {
     title: 'Mở bản tin Videojet CIFF',
     filters: [
       { name: 'Videojet CIFF Files (*.ciff, *.xml)', extensions: ['ciff', 'xml'] },
       { name: 'All Files (*.*)', extensions: ['*'] }
     ],
     properties: ['openFile']
-  });
+  };
+
+  if (defaultPath) {
+    dialogOptions.defaultPath = defaultPath;
+  }
+
+  const result = await dialog.showOpenDialog(mainWindow, dialogOptions);
 
   if (!result.canceled && result.filePaths.length > 0) {
     const filePath = result.filePaths[0];
+    const lastDir = path.dirname(filePath);
+    saveUserSettings({ lastDirectory: lastDir });
+
     const content = readCiffFile(filePath);
     return { success: true, filePath, content, fileName: path.basename(filePath) };
   }

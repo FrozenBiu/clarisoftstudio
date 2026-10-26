@@ -62,6 +62,7 @@ import { AdvancedTimeBuilderModal } from "./AdvancedTimeBuilderModal";
 import { AdvancedDateBuilderModal } from "./AdvancedDateBuilderModal";
 import { DateCalculationManagerModal } from "./DateCalculationManagerModal";
 import { useSystemFonts } from "../../hooks/useSystemFonts";
+import { useModalEscHandler } from "../../hooks/useModalEscHandler";
 import { toast } from "sonner";
 
 interface FieldPropertiesModalProps {
@@ -145,17 +146,10 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
     }
   }, [isOpen]);
 
-  // Phím tắt Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh:
+  // - Nếu đang ở trong ô input / textarea / select (dropdown) -> chỉ blur bỏ target khỏi ô đó
+  // - Nếu không focus vào ô nhập liệu / dropdown nào -> đóng hộp thoại
+  useModalEscHandler({ isOpen, onClose });
 
   // Xử lý kéo thả (drag & drop) hộp thoại theo Title Bar
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -2055,12 +2049,14 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                 onChange={(updated) => setDraftField(updated)}
                 existingFields={existingFields}
                 onOpenMerger={() => setIsMergerOpen(true)}
+                coderModel={coderModel}
               />
             ) : isEan128 ? (
               <Ean128PropertiesTab
                 field={draftField as BarcodeField}
                 onChange={(updated) => setDraftField(updated)}
                 existingFields={existingFields}
+                coderModel={coderModel}
               />
             ) : isCode128 ? (
               <Code128PropertiesTab
@@ -2068,6 +2064,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                 onChange={(updated) => setDraftField(updated)}
                 existingFields={existingFields}
                 onOpenMerger={() => setIsMergerOpen(true)}
+                coderModel={coderModel}
               />
             ) : (
               <div className="space-y-3">

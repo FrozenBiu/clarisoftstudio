@@ -8,6 +8,7 @@ import { CanvasFieldItem } from './canvas/CanvasFieldItem';
 
 import { Clipboard } from 'lucide-react';
 import { toast } from 'sonner';
+import { isAnyModalOpen } from '../hooks/useModalEscHandler';
 
 interface CanvasWorkspaceProps {
   document: CiffDocument | null;
@@ -90,6 +91,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (isAnyModalOpen()) return;
         setMarquee(null);
         setContextMenu(null);
         onSelectField(null);

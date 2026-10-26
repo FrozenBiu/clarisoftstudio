@@ -8,6 +8,7 @@ import {
   TIJ_TEMPLATES,
   CIJ_FORMATS,
 } from "../../lib/coderProfiles";
+import { useModalEscHandler } from "../../hooks/useModalEscHandler";
 
 interface SelectCoderModalProps {
   isOpen: boolean;
@@ -113,6 +114,9 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
       "DataFlex 6230(32mm)": false,
     },
   );
+
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "SelectCoderModal");
 
   if (!isOpen) return null;
 

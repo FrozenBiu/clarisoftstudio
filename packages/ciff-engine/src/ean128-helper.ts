@@ -1,6 +1,11 @@
 import { CiffField, MergeFieldConfig } from './types';
 import { Gs1Helper } from './gs1-helper';
 
+/**
+ * Danh sách tỷ lệ phóng đại của EAN128 (GS1-128) trên dòng máy in phun liên tục Videojet CIJ
+ */
+export const CIJ_EAN128_MAGNIFICATIONS = [42.3, 84.6, 127.0, 169.3];
+
 export interface Ean128AiDefinition {
   ai: string;
   name: string;

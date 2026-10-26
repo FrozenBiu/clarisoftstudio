@@ -22,7 +22,10 @@ import {
   isCounterField,
   isPriceField,
   CODE128_MAGNIFICATION_PRESETS,
+  CIJ_CODE128_MAGNIFICATIONS,
   ITF_MAGNIFICATION_PRESETS,
+  CIJ_ITF_MAGNIFICATIONS,
+  CIJ_EAN128_MAGNIFICATIONS,
   calculateCode128Bounds,
   calculateEan128Bounds,
   calculateItfBounds,
@@ -2075,13 +2078,13 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     bf.magPercent !== undefined ? bf.magPercent : 25.0;
                   const currentBarHeight =
                     bf.barHeightMm !== undefined ? bf.barHeightMm : 10.0;
-                  const presets = ITF_MAGNIFICATION_PRESETS.includes(
-                    currentMag,
-                  )
-                    ? ITF_MAGNIFICATION_PRESETS
-                    : [...ITF_MAGNIFICATION_PRESETS, currentMag].sort(
-                        (a, b) => a - b,
-                      );
+                  const isCij = isCijCoder(coderModel);
+                  const basePresets = isCij
+                    ? CIJ_ITF_MAGNIFICATIONS
+                    : ITF_MAGNIFICATION_PRESETS;
+                  const presets = basePresets.includes(currentMag)
+                    ? basePresets
+                    : [...basePresets, currentMag].sort((a, b) => a - b);
 
                   return (
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2151,13 +2154,13 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     bf.magPercent !== undefined ? bf.magPercent : 25.0;
                   const currentBarHeight =
                     bf.barHeightMm !== undefined ? bf.barHeightMm : 6.0;
-                  const presets = CODE128_MAGNIFICATION_PRESETS.includes(
-                    currentMag,
-                  )
-                    ? CODE128_MAGNIFICATION_PRESETS
-                    : [...CODE128_MAGNIFICATION_PRESETS, currentMag].sort(
-                        (a, b) => a - b,
-                      );
+                  const isCij = isCijCoder(coderModel);
+                  const basePresets = isCij
+                    ? CIJ_EAN128_MAGNIFICATIONS
+                    : CODE128_MAGNIFICATION_PRESETS;
+                  const presets = basePresets.includes(currentMag)
+                    ? basePresets
+                    : [...basePresets, currentMag].sort((a, b) => a - b);
 
                   return (
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2227,13 +2230,13 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     bf.magPercent !== undefined ? bf.magPercent : 16.7;
                   const currentBarHeight =
                     bf.barHeightMm !== undefined ? bf.barHeightMm : 5.17;
-                  const presets = CODE128_MAGNIFICATION_PRESETS.includes(
-                    currentMag,
-                  )
-                    ? CODE128_MAGNIFICATION_PRESETS
-                    : [...CODE128_MAGNIFICATION_PRESETS, currentMag].sort(
-                        (a, b) => a - b,
-                      );
+                  const isCij = isCijCoder(coderModel);
+                  const basePresets = isCij
+                    ? CIJ_CODE128_MAGNIFICATIONS
+                    : CODE128_MAGNIFICATION_PRESETS;
+                  const presets = basePresets.includes(currentMag)
+                    ? basePresets
+                    : [...basePresets, currentMag].sort((a, b) => a - b);
 
                   return (
                     <div className="grid grid-cols-2 gap-2 text-xs">

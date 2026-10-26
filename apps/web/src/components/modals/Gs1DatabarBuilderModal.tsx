@@ -8,6 +8,7 @@ import {
 } from '@claritysoft/ciff-engine';
 import { Ean128AiDialog } from './Ean128AiDialog';
 import { playWindowsModalDing } from '../../lib/soundUtils';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 import { toast } from 'sonner';
 
 interface Gs1DatabarBuilderModalProps {
@@ -55,10 +56,12 @@ export const Gs1DatabarBuilderModal: React.FC<Gs1DatabarBuilderModalProps> = ({
     setTimeout(() => setFlashCount(0), 280);
   };
 
-  // Sub-dialog state
   const [isAiDialogOpen, setIsAiDialogOpen] = useState<boolean>(false);
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
   const [targetAiForAdd, setTargetAiForAdd] = useState<string>('01');
+
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen: isOpen && !isAiDialogOpen, onClose });
 
   useEffect(() => {
     if (isOpen) {

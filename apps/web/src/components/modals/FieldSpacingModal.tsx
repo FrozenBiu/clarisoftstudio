@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface FieldSpacingModalProps {
   isOpen: boolean;
@@ -14,6 +15,9 @@ export const FieldSpacingModal: React.FC<FieldSpacingModalProps> = ({
   onConfirm
 }) => {
   const [spacing, setSpacing] = useState<string>('0');
+
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "FieldSpacingModal");
 
   useEffect(() => {
     if (isOpen) {
@@ -94,7 +98,6 @@ export const FieldSpacingModal: React.FC<FieldSpacingModalProps> = ({
                 onChange={(e) => setSpacing(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleOk();
-                  if (e.key === 'Escape') onClose();
                 }}
                 className="w-20 bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono text-slate-800 focus:outline-none"
               />

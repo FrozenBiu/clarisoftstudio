@@ -1,23 +1,27 @@
 import React, { useRef } from 'react';
 import { 
   BarcodeField, 
-  CODE128_MAGNIFICATION_PRESETS, 
+  CODE128_MAGNIFICATION_PRESETS,
+  CIJ_CODE128_MAGNIFICATIONS,
   calculateCode128Bounds,
   CiffField 
 } from '@claritysoft/ciff-engine';
 import { toast } from 'sonner';
+import { isCijCoder } from '../../lib/coderProfiles';
 
 interface Code128PropertiesTabProps {
   field: BarcodeField;
   onChange: (updatedField: BarcodeField) => void;
   existingFields?: CiffField[];
   onOpenMerger?: () => void;
+  coderModel?: string;
 }
 
 export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
   field,
   onChange,
   onOpenMerger,
+  coderModel,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -198,17 +202,27 @@ export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
           <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
             Magnification (%):
           </label>
-          <select
-            value={magPercent}
-            onChange={(e) => updateProps({ magPercent: parseFloat(e.target.value) })}
-            className="w-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:border-blue-500 focus:outline-none"
-          >
-            {CODE128_MAGNIFICATION_PRESETS.map((p) => (
-              <option key={p} value={p}>
-                {p.toFixed(1)}
-              </option>
-            ))}
-          </select>
+          {(() => {
+            const isCij = isCijCoder(coderModel);
+            const basePresets = isCij ? CIJ_CODE128_MAGNIFICATIONS : CODE128_MAGNIFICATION_PRESETS;
+            const presets = basePresets.includes(magPercent)
+              ? basePresets
+              : [...basePresets, magPercent].sort((a, b) => a - b);
+
+            return (
+              <select
+                value={magPercent}
+                onChange={(e) => updateProps({ magPercent: parseFloat(e.target.value) })}
+                className="w-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:border-blue-500 focus:outline-none"
+              >
+                {presets.map((p) => (
+                  <option key={p} value={p}>
+                    {p.toFixed(1)}
+                  </option>
+                ))}
+              </select>
+            );
+          })()}
         </div>
 
         <div>

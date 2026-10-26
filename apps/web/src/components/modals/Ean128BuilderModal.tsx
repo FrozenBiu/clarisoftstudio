@@ -9,6 +9,7 @@ import {
 } from '@claritysoft/ciff-engine';
 import { Ean128AiDialog } from './Ean128AiDialog';
 import { playWindowsModalDing } from '../../lib/soundUtils';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 import { toast } from 'sonner';
 
 interface Ean128BuilderModalProps {
@@ -78,17 +79,8 @@ export const Ean128BuilderModal: React.FC<Ean128BuilderModalProps> = ({
     }
   }, [isOpen]);
 
-  // Phím tắt Escape để đóng
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isAiDialogOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isAiDialogOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen: isOpen && !isAiDialogOpen, onClose });
 
   // Kéo thả theo Title Bar (tối ưu mượt mà 60-144fps, không lag giật)
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {

@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { 
   BarcodeField, 
   ITF_MAGNIFICATION_PRESETS,
+  CIJ_ITF_MAGNIFICATIONS,
   ITF_THICK_THIN_RATIOS,
   ItfHumanReadableStyle,
   calculateItfBounds,
@@ -9,18 +10,21 @@ import {
   CiffField 
 } from '@claritysoft/ciff-engine';
 import { AlertCircle } from 'lucide-react';
+import { isCijCoder } from '../../lib/coderProfiles';
 
 interface ItfPropertiesTabProps {
   field: BarcodeField;
   onChange: (updatedField: BarcodeField) => void;
   existingFields?: CiffField[];
   onOpenMerger?: () => void;
+  coderModel?: string;
 }
 
 export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
   field,
   onChange,
   onOpenMerger,
+  coderModel,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -133,9 +137,11 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
     });
   };
 
-  const magPresets = ITF_MAGNIFICATION_PRESETS.includes(magPercent)
-    ? ITF_MAGNIFICATION_PRESETS
-    : [...ITF_MAGNIFICATION_PRESETS, magPercent].sort((a, b) => a - b);
+  const isCij = isCijCoder(coderModel);
+  const basePresets = isCij ? CIJ_ITF_MAGNIFICATIONS : ITF_MAGNIFICATION_PRESETS;
+  const magPresets = basePresets.includes(magPercent)
+    ? basePresets
+    : [...basePresets, magPercent].sort((a, b) => a - b);
 
   return (
     <div className="space-y-4 text-xs font-sans text-neutral-800 dark:text-neutral-200">

@@ -658,6 +658,7 @@ export class CiffSerializer {
           W: wHMM,
           H: hHMM,
           ...(!isPriceFixed ? { Ln: 1 } : {}),
+          ...(tf.rotation ? { Orientation: tf.rotation } : {}),
           CalcData: { '__cdata': calcDataContent }
         };
 
@@ -927,6 +928,7 @@ export class CiffSerializer {
           W: outWidthHMM,
           H: outHeightHMM,
           Ln: 1,
+          ...(bf.rotation ? { Orientation: bf.rotation } : {}),
           CalcData: { '__cdata': calcDataString },
           Data: dataNode,
           Barcode: barcodeNode
@@ -944,6 +946,7 @@ export class CiffSerializer {
         W: wHMM,
         H: hHMM,
         Ln: 1,
+        ...(gf.rotation ? { Orientation: gf.rotation } : {}),
         Graphic: {
           Primitive: {
             Shape: gf.shape || 'OUTLINE_BOX',

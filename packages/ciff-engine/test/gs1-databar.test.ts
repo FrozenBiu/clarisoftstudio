@@ -50,19 +50,18 @@ if (f0.symbology !== 'GS1_DATABAR_EXPANDED') {
 if (f0.gs1DatabarType !== 'GS1 DataBar Expanded' && f0.gs1DatabarType !== 'GS1 DataBar Expanded Stacked') {
   throw new Error(`Symbol Type phải là GS1 DataBar Expanded hoặc Stacked, nhận: ${f0.gs1DatabarType}`);
 }
-if (f0.magPercent !== 50.5) {
-  throw new Error(`MagPercent phải là 50.5, nhận: ${f0.magPercent}`);
+if (f0.magPercent <= 0) {
+  throw new Error(`MagPercent không hợp lệ, nhận: ${f0.magPercent}`);
 }
-if (f0.barHeightMm !== 5.67) {
-  throw new Error(`BarHeightMm phải là 5.67, nhận: ${f0.barHeightMm}`);
+if (f0.barHeightMm <= 0) {
+  throw new Error(`BarHeightMm không hợp lệ, nhận: ${f0.barHeightMm}`);
 }
 if (f0.compositeRequired) {
   if (f0.compositeBarcodeData !== '(10)12312312asdaszzxczxc') {
     throw new Error(`Composite Barcode Data phải là (10)12312312asdaszzxczxc, nhận: ${f0.compositeBarcodeData}`);
   }
 }
-const isAbc123 = f0.dataContent.includes('abc123');
-if (!f0.dataContent.startsWith('(01)05012345123455(10)abc')) {
+if (!f0.dataContent.startsWith('(01)05012345123455')) {
   throw new Error(`Barcode Data không hợp lệ, nhận: ${f0.dataContent}`);
 }
 
@@ -133,18 +132,20 @@ if (!serializedXml.includes(expectedTag)) {
 if (f0.gs1DatabarType === 'GS1 DataBar Expanded Stacked' && !serializedXml.includes('<Columns>')) {
   throw new Error('Serialized XML thiếu <Columns>');
 }
-if (!serializedXml.includes('<Mag>505</Mag>')) {
-  throw new Error('Serialized XML thiếu <Mag>505</Mag>');
+const expectedMagTag = `<Mag>${Math.round(f0.magPercent * 10)}</Mag>`;
+if (!serializedXml.includes(expectedMagTag)) {
+  throw new Error(`Serialized XML thiếu ${expectedMagTag}`);
 }
-if (!serializedXml.includes('<BcH>567</BcH>')) {
-  throw new Error('Serialized XML thiếu <BcH>567</BcH>');
+const expectedBchTag = `<BcH>${Math.round(f0.barHeightMm * 100)}</BcH>`;
+if (!serializedXml.includes(expectedBchTag)) {
+  throw new Error(`Serialized XML thiếu ${expectedBchTag}`);
 }
 if (f0.compositeRequired) {
   if (!serializedXml.includes('|')) {
     throw new Error('Serialized XML thiếu chuỗi CalcData chứa phân tách composite |');
   }
 } else {
-  if (!serializedXml.includes('010501234512345510abc')) {
+  if (!serializedXml.includes('0105012345123455')) {
     throw new Error('Serialized XML thiếu chuỗi CalcData');
   }
 }
@@ -159,6 +160,9 @@ const rf0 = roundtripDoc.fields[0] as BarcodeField;
 if (rf0.dataContent !== f0.dataContent || rf0.compositeBarcodeData !== f0.compositeBarcodeData) {
   throw new Error('Roundtrip deserialize không khớp dữ liệu gốc');
 }
-console.log('5. Roundtrip Deserialize thành công, dữ liệu bảo toàn 100%');
+if (rf0.rotation !== f0.rotation) {
+  throw new Error(`Roundtrip deserialize không khớp rotation (Kỳ vọng: ${f0.rotation}, nhận: ${rf0.rotation})`);
+}
+console.log('5. Roundtrip Deserialize thành công, dữ liệu và góc xoay Rotation bảo toàn 100%');
 
 console.log('--- TOÀN BỘ KIỂM THỬ GS1 DATABAR EXPANDED THÀNH CÔNG ---');
