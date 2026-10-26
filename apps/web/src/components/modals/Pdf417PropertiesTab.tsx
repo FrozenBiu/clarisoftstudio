@@ -36,7 +36,7 @@ export const Pdf417PropertiesTab: React.FC<Pdf417PropertiesTabProps> = ({
   const promptValue = userEntered.promptValue || 'Default Value';
   const promptMessage = userEntered.promptMessage || '';
 
-  const isFixedText = barcodeType === 'Fixed Text';
+  const isFixedText = !barcodeType || barcodeType === 'Fixed Text';
 
   const currentBounds = calculatePdf417Bounds(
     field.dataContent || 'PDF417',
@@ -48,13 +48,15 @@ export const Pdf417PropertiesTab: React.FC<Pdf417PropertiesTabProps> = ({
     errorCorrectionLevel
   );
 
+  const displayRows = isFixedText ? currentBounds.actualRows : rows;
+
   const updateProps = (changes: Partial<BarcodeField>) => {
     const nextDataContent = changes.dataContent !== undefined ? changes.dataContent : (field.dataContent || 'PDF417');
     const nextBarcodeType = changes.barcodeType !== undefined ? changes.barcodeType : barcodeType;
+    const isNextFixedText = !nextBarcodeType || nextBarcodeType === 'Fixed Text';
     const nextPdf417Type = changes.pdf417Type !== undefined ? changes.pdf417Type : pdf417Type;
     const nextColumns = changes.columns !== undefined ? changes.columns : columns;
-    const isFixed = nextBarcodeType === 'Fixed Text';
-    const nextRows = changes.rows !== undefined ? changes.rows : (isFixed ? 90 : rows);
+    const nextRows = changes.rows !== undefined ? changes.rows : rows;
     const nextRowHeightMm = changes.rowHeightMm !== undefined ? changes.rowHeightMm : rowHeightMm;
     const nextModuleSizeMm = changes.moduleSizeMm !== undefined ? changes.moduleSizeMm : moduleSizeMm;
     const nextEcLevel = changes.errorCorrectionLevel !== undefined ? changes.errorCorrectionLevel : errorCorrectionLevel;
@@ -64,14 +66,15 @@ export const Pdf417PropertiesTab: React.FC<Pdf417PropertiesTabProps> = ({
     const bounds = calculatePdf417Bounds(
       nextDataContent,
       nextColumns,
-      isFixed ? 90 : nextRows,
+      isNextFixedText ? 90 : nextRows,
       nextRowHeightMm,
       nextModuleSizeMm,
       nextPdf417Type,
       nextEcLevel
     );
 
-    const resolvedRows = isFixed ? bounds.actualRows : nextRows;
+    // Với Fixed Text, số hàng được tính toán tự động chính xác; với kiểu khác thì đảm bảo không nhỏ hơn actualRows
+    const resolvedRows = isNextFixedText ? bounds.actualRows : Math.max(nextRows, bounds.actualRows);
 
     onChange({
       ...field,
@@ -82,6 +85,7 @@ export const Pdf417PropertiesTab: React.FC<Pdf417PropertiesTabProps> = ({
       columns: nextColumns,
       rows: resolvedRows,
       rowHeightMm: nextRowHeightMm,
+      barHeightMm: nextRowHeightMm,
       moduleSizeMm: nextModuleSizeMm,
       errorCorrectionLevel: nextEcLevel,
       userEnteredConfig: nextUserEntered,
@@ -307,20 +311,24 @@ export const Pdf417PropertiesTab: React.FC<Pdf417PropertiesTabProps> = ({
           <div>
             <label className="block mb-1 text-neutral-600 dark:text-neutral-400">
               Maximum Number of Rows
+              {isFixedText && (
+                <span className="ml-1 text-[10px] text-blue-500 font-normal">
+                  (Tự động tính)
+                </span>
+              )}
             </label>
             <input
               type="number"
               min={3}
               max={90}
-              value={isFixedText ? currentBounds.actualRows : rows}
+              value={displayRows}
               disabled={isFixedText}
               onChange={(e) => updateProps({ rows: Math.max(3, Math.min(90, parseInt(e.target.value, 10) || 3)) })}
-              className={`w-full px-2.5 py-1.5 border border-neutral-300 dark:border-neutral-700 rounded ${
+              className={`w-full px-2.5 py-1.5 border border-neutral-300 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 focus:outline-none ${
                 isFixedText
-                  ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500 cursor-not-allowed select-none'
-                  : 'bg-white dark:bg-neutral-800'
-              } focus:outline-none`}
-              title={isFixedText ? 'Số hàng được tự động tính toán theo số lượng ký tự Barcode Data' : undefined}
+                  ? 'bg-neutral-100 dark:bg-neutral-800/60 text-neutral-500 dark:text-neutral-400 cursor-not-allowed opacity-90'
+                  : ''
+              }`}
             />
           </div>
 

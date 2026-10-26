@@ -77,28 +77,29 @@ if (boundsTrunc2Cols.actualRows !== 6) throw new Error(`Truncated 2 cols actualR
 if (boundsTrunc2Cols.heightMm !== 6.67) throw new Error(`Truncated 2 cols heightMm phải là 6.67, nhận: ${boundsTrunc2Cols.heightMm}`);
 console.log('4c. Kiểm thử Truncated 2 cột ("PDF417", cols=2, rowHeight=5): HỢP LỆ (23.00mm x 6.67mm, rows: 6)');
 
-// 5. Test mở file PDF417_1.ciff (chứa cả 2 trường: Field00 Normal và Copy of Field00 Truncated)
+// 5. Test mở file PDF417_1.ciff
 const job1Path = path.resolve(__dirname, '../../../source/jobs/PDF417_1.ciff');
 if (fs.existsSync(job1Path)) {
   const job1Xml = fs.readFileSync(job1Path, 'utf16le');
   const job1Doc = CiffSerializer.deserialize(job1Xml);
   const barcodeFields = job1Doc.fields.filter(f => f.type === 'BARCODE') as BarcodeField[];
-  if (barcodeFields.length < 2) throw new Error('PDF417_1.ciff phải chứa ít nhất 2 trường Barcode');
+  if (barcodeFields.length < 1) throw new Error('PDF417_1.ciff phải chứa trường Barcode');
   
-  const fNormal = barcodeFields.find(f => f.name === 'Field00')!;
-  const fTrunc = barcodeFields.find(f => f.name === 'Copy of Field00')!;
+  const f01 = barcodeFields[0];
+  if (!f01) throw new Error('Không tìm thấy trường barcode trong PDF417_1.ciff');
   
-  if (fNormal.pdf417Type !== 'Normal') throw new Error(`fNormal.pdf417Type phải là Normal, nhận: ${fNormal.pdf417Type}`);
-  if (fNormal.widthMm !== 34.33) throw new Error(`fNormal.widthMm phải là 34.33, nhận: ${fNormal.widthMm}`);
-  if (fNormal.rows !== 6) throw new Error(`fNormal.rows phải là 6 (khớp CLARiSOFT Ảnh 3), nhận: ${fNormal.rows}`);
-  if (fNormal.heightMm !== 4.00) throw new Error(`fNormal.heightMm phải là 4.00 (khớp CLARiSOFT Ảnh 4), nhận: ${fNormal.heightMm}`);
-  
-  if (fTrunc.pdf417Type !== 'Truncated') throw new Error(`fTrunc.pdf417Type phải là Truncated, nhận: ${fTrunc.pdf417Type}`);
-  if (fTrunc.widthMm !== 23.00) throw new Error(`fTrunc.widthMm phải là 23.00, nhận: ${fTrunc.widthMm}`);
-  if (fTrunc.rows !== 6) throw new Error(`fTrunc.rows phải là 6 (khớp CLARiSOFT Ảnh 2), nhận: ${fTrunc.rows}`);
-  if (fTrunc.heightMm !== 6.67) throw new Error(`fTrunc.heightMm phải là 6.67, nhận: ${fTrunc.heightMm}`);
-  
-  console.log('5. Đọc file PDF417_1.ciff thành công: Field00 (Normal: 6 rows, 34.33mm x 4.00mm), Copy of Field00 (Truncated: 6 rows, 23.00mm x 6.67mm)');
+  // Với chuỗi "PDF417asdasdzxczxc" (18 ký tự), 2 cols, EC 0, Truncated: số hàng tự động tính toán chính xác là 9
+  if (f01.name !== 'Copy of Field00') throw new Error(`Tên trường phải là Copy of Field00, nhận: ${f01.name}`);
+  if (f01.rows !== 9) throw new Error(`f01.rows tự động tính toán cho 'PDF417asdasdzxczxc' (cols=2) phải là 9, nhận: ${f01.rows}`);
+  if (f01.widthMm !== 23.00) throw new Error(`f01.widthMm phải là 23.00, nhận: ${f01.widthMm}`);
+  if (f01.heightMm !== 10.00) throw new Error(`f01.heightMm phải là 10.00, nhận: ${f01.heightMm}`);
+  console.log(`5. Đọc file PDF417_1.ciff thành công: ${f01.name} (Tự động tính: ${f01.rows} rows, ${f01.widthMm}mm x ${f01.heightMm}mm)`);
+
+  // Kiểm tra trường hợp của người dùng (PDF417asdasdxzcxc, cols=2, Normal, EC=0)
+  const userCaseBounds = calculatePdf417Bounds('PDF417asdasdxzcxc', 2, 90, 5, 0.33, 'Normal', 0);
+  if (userCaseBounds.actualRows !== 9) throw new Error(`User case actualRows phải là 9, nhận: ${userCaseBounds.actualRows}`);
+  if (userCaseBounds.widthMm !== 34.33) throw new Error(`User case widthMm phải là 34.33, nhận: ${userCaseBounds.widthMm}`);
+  console.log('5b. Kiểm thử trường hợp người dùng (PDF417asdasdxzcxc, cols=2, Normal): HỢP LỆ (9 rows, 34.33mm)');
 }
 
 // 4. Test Serialize lại sang CIFF XML

@@ -16,9 +16,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/ciff.test.ts && tsx test/price.test.ts && tsx test/code128.test.ts && tsx test/ean128.test.ts && tsx test/itf.test.ts && tsx test/pdf417.test.ts"
+    "test": "tsx test/ciff.test.ts && tsx test/price.test.ts && tsx test/code128.test.ts && tsx test/ean128.test.ts && tsx test/itf.test.ts && tsx test/pdf417.test.ts && tsx test/gs1-databar.test.ts"
   },
   "dependencies": {
+    "bwip-js": "^4.11.4",
     "fast-xml-parser": "^4.5.0"
   },
   "devDependencies": {

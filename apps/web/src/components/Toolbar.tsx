@@ -17,6 +17,9 @@ import {
   calculateItfBounds,
   getDefaultPdf417Config,
   calculatePdf417Bounds,
+  getDefaultGs1DatabarConfig,
+  calculateGs1DatabarBounds,
+  formatGs1DatabarDisplay,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -228,6 +231,42 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       };
       onAddField(f);
       toast.success("Đã thêm mã vạch PDF417");
+    } else if (symbology === "GS1 DataBar Expanded") {
+      const defaults = getDefaultGs1DatabarConfig();
+      const bounds = calculateGs1DatabarBounds(
+        defaults,
+        defaults.magPercent,
+        defaults.barHeightMm,
+        defaults.humanReadable,
+      );
+
+      const f: BarcodeField = {
+        id: `BC_GS1DB_${Date.now().toString().slice(-4)}`,
+        name: generateNextFieldName(existingFields),
+        type: "BARCODE",
+        barcodeType: "Fixed Text",
+        symbology: "GS1_DATABAR_EXPANDED",
+        xMm: 5.0,
+        yMm: 10.0,
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+        rotation: 0,
+        mag: 2,
+        magPercent: defaults.magPercent,
+        barHeightMm: defaults.barHeightMm,
+        barHeightDots: Math.round(defaults.barHeightMm * 8),
+        humanReadable: defaults.humanReadable,
+        humanReadablePos: "BELOW",
+        dataContent: formatGs1DatabarDisplay(defaults.items),
+        gs1DatabarType: defaults.symbolType === 'GS1 DataBar Expanded Stacked' ? 'RSSExpandedStacked' : 'RSSExpanded',
+        maxSegments: defaults.maxSegments,
+        compositeRequired: defaults.compositeRequired,
+        compositeBarcodeData: "",
+        gs1DatabarConfig: defaults,
+        quietMargins: false,
+      };
+      onAddField(f);
+      toast.success("Đã thêm mã vạch GS1 DataBar Expanded");
     }
   };
 

@@ -10,3 +10,4 @@ export * from './code128-helper';
 export * from './ean128-helper';
 export * from './itf-helper';
 export * from './pdf417-helper';
+export * from './gs1-databar-helper';

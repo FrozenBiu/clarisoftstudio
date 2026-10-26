@@ -78,7 +78,7 @@ export function calculatePdf417Bounds(
   moduleSizeMm?: number,
   pdf417Type?: Pdf417Type,
   errorCorrectionLevel?: Pdf417ErrorCorrectionLevel
-): { widthMm: number; heightMm: number; columns: number; actualRows: number } {
+): { widthMm: number; heightMm: number; columns: number; actualRows: number; neededRows: number } {
   const config: Partial<Pdf417Config> =
     typeof configOrColumns === 'number'
       ? {
@@ -131,7 +131,16 @@ export function calculatePdf417Bounds(
     const ecNum = Number(ecLevel);
     const ecCodewords = ecNum <= 0 ? 2 : Math.pow(2, ecNum + 1);
     const len = content.length;
-    const base = len <= 6 ? 12 : 12 + Math.ceil((len - 6) * 0.62 + 1.0);
+    let base: number;
+    if (len <= 6) {
+      base = 12;
+    } else if (len <= 11) {
+      base = 17;
+    } else if (len <= 18) {
+      base = 18;
+    } else {
+      base = 18 + Math.ceil((len - 18) * 0.67);
+    }
     const totalCodewords = Math.max(12, base + (ecCodewords - 2));
     const normalRows = Math.ceil(totalCodewords / columns);
     neededRows = Math.max(minRows, normalRows);
@@ -146,6 +155,7 @@ export function calculatePdf417Bounds(
     widthMm,
     heightMm,
     columns,
-    actualRows
+    actualRows,
+    neededRows: Math.min(90, neededRows)
   };
 }

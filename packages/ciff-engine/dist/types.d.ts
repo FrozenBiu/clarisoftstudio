@@ -3,7 +3,7 @@
  */
 export type FieldRotation = 0 | 90 | 180 | 270;
 export type MeasurementUnits = 'HundredthsOfMM' | 'Dots';
-export type BarcodeSymbology = 'Code128' | 'Code39' | 'EAN13' | 'EAN8' | 'UPCA' | 'UPCE' | 'ITF' | 'EAN128' | 'DataMatrix' | 'QR' | 'PDF417' | 'RSS14';
+export type BarcodeSymbology = 'Code128' | 'Code39' | 'EAN13' | 'EAN8' | 'UPCA' | 'UPCE' | 'ITF' | 'EAN128' | 'DataMatrix' | 'QR' | 'PDF417' | 'RSS14' | 'GS1_DATABAR_EXPANDED' | 'RSSExpanded' | 'RSSExpandedStacked';
 export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 export interface BaseField {
     id: string;
@@ -188,6 +188,11 @@ export interface BarcodeField extends BaseField {
     moduleSizeMm?: number;
     errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel;
     pdf417Type?: import('./pdf417-helper').Pdf417Type;
+    gs1DatabarConfig?: import('./gs1-databar-helper').Gs1DatabarConfig;
+    gs1DatabarType?: import('./gs1-databar-helper').Gs1DatabarSymbolType;
+    maxSegments?: number;
+    compositeRequired?: boolean;
+    compositeBarcodeData?: string;
 }
 export interface GraphicField extends BaseField {
     type: 'GRAPHIC';

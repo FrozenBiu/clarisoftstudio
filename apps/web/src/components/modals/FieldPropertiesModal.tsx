@@ -17,6 +17,7 @@ import { Code128PropertiesTab } from "./Code128PropertiesTab";
 import { Ean128PropertiesTab } from "./Ean128PropertiesTab";
 import { ItfPropertiesTab } from "./ItfPropertiesTab";
 import { Pdf417PropertiesTab } from "./Pdf417PropertiesTab";
+import { Gs1DatabarPropertiesTab } from "./Gs1DatabarPropertiesTab";
 import { isCijCoder } from "../../lib/coderProfiles";
 import {
   CIJ_FONTS,
@@ -214,6 +215,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const isEan128 = isBarcode && (draftField as BarcodeField)?.symbology === "EAN128";
   const isItf = isBarcode && (draftField as BarcodeField)?.symbology === "ITF";
   const isPdf417 = isBarcode && (draftField as BarcodeField)?.symbology === "PDF417";
+  const isGs1Databar = isBarcode && (draftField as BarcodeField)?.symbology === "GS1_DATABAR_EXPANDED";
 
   // Helper cập nhật Time Field và tính toán lại Bounds ôm sát
   const updateTimeField = (
@@ -576,15 +578,17 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                     : isText
                       ? "Text Properties"
                       : isBarcode
-                        ? isPdf417
-                          ? "PDF417 Properties"
-                          : isItf
-                            ? "ITF Properties"
-                            : isEan128
-                              ? "EAN128 Properties"
-                              : isCode128
-                                ? "Code128 Properties"
-                                : "Barcode Properties"
+                        ? isGs1Databar
+                          ? "GS1 DataBar Expanded Properties"
+                          : isPdf417
+                            ? "PDF417 Properties"
+                            : isItf
+                              ? "ITF Properties"
+                              : isEan128
+                                ? "EAN128 Properties"
+                                : isCode128
+                                  ? "Code128 Properties"
+                                  : "Barcode Properties"
                         : "Graphic Properties"}
           </span>
           <button
@@ -632,7 +636,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                   : "bg-slate-200 border-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
-              {isEan128 ? "EAN128" : isCode128 ? "Code128" : "Barcode"}
+              {isGs1Databar ? "GS1 DataBar Expanded" : isEan128 ? "EAN128" : isCode128 ? "Code128" : "Barcode"}
             </button>
           )}
 
@@ -2032,7 +2036,13 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
 
           {/* BARCODE TAB */}
           {activeTab === "barcode" && isBarcode && (
-            isPdf417 ? (
+            isGs1Databar ? (
+              <Gs1DatabarPropertiesTab
+                field={draftField as BarcodeField}
+                onChange={(updated) => setDraftField(updated)}
+                existingFields={existingFields}
+              />
+            ) : isPdf417 ? (
               <Pdf417PropertiesTab
                 field={draftField as BarcodeField}
                 onChange={(updated) => setDraftField(updated)}

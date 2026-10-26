@@ -37,6 +37,10 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
             eclevel: bf.pdf417Config?.errorCorrectionLevel ?? bf.errorCorrectionLevel,
             moduleSizeMm: bf.pdf417Config?.moduleSizeMm ?? bf.moduleSizeMm,
             truncated: (bf.pdf417Config?.pdf417Type ?? bf.pdf417Type) === 'Truncated',
+            gs1DatabarType: bf.gs1DatabarConfig?.symbolType ?? bf.gs1DatabarType,
+            maxSegments: bf.gs1DatabarConfig?.maxSegments ?? bf.maxSegments,
+            compositeRequired: bf.compositeRequired ?? bf.gs1DatabarConfig?.compositeRequired,
+            compositeBarcodeData: bf.compositeBarcodeData ?? bf.gs1DatabarConfig?.compositeBarcodeData,
           });
         }
       }

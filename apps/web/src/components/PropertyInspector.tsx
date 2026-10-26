@@ -29,6 +29,8 @@ import {
   calculatePdf417Bounds,
   PDF417_MODULE_SIZES,
   getDefaultEan128Config,
+  GS1_DATABAR_MAGNIFICATION_PRESETS,
+  calculateGs1DatabarBounds,
 } from "@claritysoft/ciff-engine";
 import { isCijCoder } from "../lib/coderProfiles";
 import {
@@ -544,6 +546,32 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
       onChange({
         ...bf,
         rowHeightMm: barHeight,
+        barHeightMm: barHeight,
+        barHeightDots: Math.round(barHeight * 8),
+        widthMm: bounds.widthMm,
+        heightMm: bounds.heightMm,
+      } as BarcodeField);
+    } else if (bf.symbology === "GS1_DATABAR_EXPANDED") {
+      const config = {
+        ...(bf.gs1DatabarConfig || {}),
+        gs1DatabarType: bf.gs1DatabarType || (bf.gs1DatabarConfig as any)?.symbolType || "RSSExpandedStacked",
+        magPercent: mag,
+        barHeightMm: barHeight,
+        maxSegments: bf.maxSegments || (bf.gs1DatabarConfig as any)?.maxSegments || 10,
+        humanReadable: bf.humanReadable !== false,
+        compositeRequired: !!bf.compositeRequired || !!bf.gs1DatabarConfig?.compositeRequired,
+        compositeBarcodeData: bf.compositeBarcodeData || bf.gs1DatabarConfig?.compositeBarcodeData,
+        dataContent: bf.dataContent || (bf.gs1DatabarConfig as any)?.dataContent || "",
+      };
+      const bounds = calculateGs1DatabarBounds(
+        config,
+        mag,
+        barHeight,
+        bf.humanReadable !== false,
+      );
+      onChange({
+        ...bf,
+        magPercent: mag,
         barHeightMm: barHeight,
         barHeightDots: Math.round(barHeight * 8),
         widthMm: bounds.widthMm,
@@ -1687,7 +1715,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               <input
                 type="text"
                 value={(field as BarcodeField).dataContent}
-                readOnly={(field as BarcodeField).symbology === "EAN128"}
+                readOnly={
+                  (field as BarcodeField).symbology === "EAN128" ||
+                  (field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED"
+                }
                 onChange={(e) => {
                   const bf = field as BarcodeField;
                   const newContent = e.target.value;
@@ -1733,20 +1764,29 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                       heightMm: bounds.heightMm,
                     } as BarcodeField);
                   } else if (bf.symbology === "PDF417") {
+                    const isFixed = !bf.barcodeType || bf.barcodeType === 'Fixed Text';
+                    const configuredRows = bf.pdf417Config?.rows ?? bf.rows ?? 20;
                     const bounds = calculatePdf417Bounds(
                       newContent || "PDF417",
                       bf.pdf417Config?.columns ?? bf.columns ?? 4,
-                      bf.pdf417Config?.rows ?? bf.rows ?? 20,
+                      isFixed ? 90 : configuredRows,
                       bf.rowHeightMm || 5,
                       bf.moduleSizeMm || 0.33,
                       bf.pdf417Type || 'Normal',
                       bf.errorCorrectionLevel || 'Auto'
                     );
+                    const nextRows = isFixed ? bounds.actualRows : configuredRows;
                     onChange({
                       ...bf,
                       dataContent: newContent,
+                      rows: nextRows,
                       widthMm: bounds.widthMm,
                       heightMm: bounds.heightMm,
+                      pdf417Config: {
+                        ...(bf.pdf417Config || {}),
+                        dataContent: newContent,
+                        rows: nextRows,
+                      }
                     } as BarcodeField);
                   } else {
                     onChange({
@@ -1756,7 +1796,8 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                   }
                 }}
                 className={`w-full border border-slate-300 rounded p-2 font-mono text-slate-800 text-[13px] focus:outline-none ${
-                  (field as BarcodeField).symbology === "EAN128"
+                  (field as BarcodeField).symbology === "EAN128" ||
+                  (field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED"
                     ? "bg-slate-100 cursor-not-allowed text-slate-600"
                     : "bg-white"
                 }`}
@@ -1767,33 +1808,77 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               <span className="text-[12px] text-slate-600 block mb-1">
                 Chuẩn mã vạch
               </span>
-              <select
-                value={(field as BarcodeField).symbology}
-                onChange={(e) =>
-                  onChange({
-                    ...field,
-                    symbology: e.target.value as any,
-                  } as BarcodeField)
-                }
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
-              >
-                <option value="Code128">Code 128</option>
-                <option value="EAN128">EAN-128 (GS1-128)</option>
-                <option value="ITF">ITF-14 (Thùng carton)</option>
-                <option value="PDF417">PDF417 (2D Mã xếp chồng)</option>
-                <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
-                <option value="EAN8">EAN-8</option>
-                <option value="UPCA">UPC-A</option>
-                <option value="Code39">Code 39</option>
-                <option value="DataMatrix">GS1 DataMatrix (Dược phẩm)</option>
-                <option value="QR">QR Code</option>
-              </select>
+              {(field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED" ? (
+                <select
+                  value={
+                    (field as BarcodeField).gs1DatabarType === "GS1 DataBar Expanded" ||
+                    (field as BarcodeField).gs1DatabarType === "RSSExpanded"
+                      ? "GS1 DataBar Expanded"
+                      : "GS1 DataBar Expanded Stacked"
+                  }
+                  onChange={(e) => {
+                    const newType = e.target.value as "GS1 DataBar Expanded" | "GS1 DataBar Expanded Stacked";
+                    const bf = field as BarcodeField;
+                    const mag = bf.magPercent !== undefined ? bf.magPercent : 50.5;
+                    const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.67;
+                    const nextCfg = {
+                      ...(bf.gs1DatabarConfig || {}),
+                      gs1DatabarType: newType,
+                      symbolType: newType,
+                      dataContent: bf.dataContent,
+                      compositeRequired: !!bf.compositeRequired,
+                      compositeBarcodeData: bf.compositeBarcodeData,
+                    };
+                    const bounds = calculateGs1DatabarBounds(
+                      nextCfg as any,
+                      mag,
+                      barHeight,
+                      bf.humanReadable !== false
+                    );
+                    onChange({
+                      ...bf,
+                      gs1DatabarType: newType,
+                      widthMm: bounds.widthMm,
+                      heightMm: bounds.heightMm,
+                      gs1DatabarConfig: nextCfg as any,
+                    } as BarcodeField);
+                  }}
+                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
+                >
+                  <option value="GS1 DataBar Expanded">GS1 DataBar Expanded</option>
+                  <option value="GS1 DataBar Expanded Stacked">GS1 DataBar Expanded Stacked</option>
+                </select>
+              ) : (
+                <select
+                  value={(field as BarcodeField).symbology}
+                  onChange={(e) =>
+                    onChange({
+                      ...field,
+                      symbology: e.target.value as any,
+                    } as BarcodeField)
+                  }
+                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
+                >
+                  <option value="Code128">Code 128</option>
+                  <option value="EAN128">EAN-128 (GS1-128)</option>
+                  <option value="ITF">ITF-14 (Thùng carton)</option>
+                  <option value="PDF417">PDF417 (2D Mã xếp chồng)</option>
+                  <option value="GS1_DATABAR_EXPANDED">GS1 DataBar Expanded</option>
+                  <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
+                  <option value="EAN8">EAN-8</option>
+                  <option value="UPCA">UPC-A</option>
+                  <option value="Code39">Code 39</option>
+                  <option value="DataMatrix">GS1 DataMatrix (Dược phẩm)</option>
+                  <option value="QR">QR Code</option>
+                </select>
+              )}
             </div>
 
             {(field as BarcodeField).symbology === "PDF417" ? (
               <>
                 {(() => {
                   const bf = field as BarcodeField;
+                  const isFixedText = !bf.barcodeType || bf.barcodeType === 'Fixed Text';
                   const cols = bf.pdf417Config?.columns ?? bf.columns ?? 4;
                   const maxRows = bf.pdf417Config?.rows ?? bf.rows ?? 20;
                   const rowH = bf.pdf417Config?.rowHeightMm ?? bf.rowHeightMm ?? 5;
@@ -1801,9 +1886,20 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                   const type = bf.pdf417Config?.pdf417Type ?? bf.pdf417Type ?? 'Normal';
                   const ec = bf.pdf417Config?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 'Auto';
 
+                  const currentBounds = calculatePdf417Bounds(
+                    bf.dataContent || 'PDF417',
+                    cols,
+                    isFixedText ? 90 : maxRows,
+                    rowH,
+                    modSize,
+                    type,
+                    ec
+                  );
+                  const displayRows = isFixedText ? currentBounds.actualRows : maxRows;
+
                   const updatePdf = (changes: Partial<BarcodeField>) => {
                     const nextCols = changes.columns !== undefined ? changes.columns : cols;
-                    const nextRows = changes.rows !== undefined ? changes.rows : maxRows;
+                    const inputRows = changes.rows !== undefined ? changes.rows : maxRows;
                     const nextRowH = changes.rowHeightMm !== undefined ? changes.rowHeightMm : rowH;
                     const nextMod = changes.moduleSizeMm !== undefined ? changes.moduleSizeMm : modSize;
                     const nextType = changes.pdf417Type !== undefined ? changes.pdf417Type : type;
@@ -1812,12 +1908,14 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                     const bounds = calculatePdf417Bounds(
                       bf.dataContent || 'PDF417',
                       nextCols,
-                      nextRows,
+                      isFixedText ? 90 : inputRows,
                       nextRowH,
                       nextMod,
                       nextType,
                       nextEc
                     );
+
+                    const nextRows = isFixedText ? bounds.actualRows : inputRows;
 
                     onChange({
                       ...bf,
@@ -1891,7 +1989,7 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                         </div>
 
                         {/* Max Rows */}
-                        <div className="bg-white border border-slate-300 rounded px-2 py-1 shadow-sm">
+                        <div className={`border border-slate-300 rounded px-2 py-1 shadow-sm ${isFixedText ? 'bg-slate-100 dark:bg-neutral-800/60' : 'bg-white'}`}>
                           <label className="text-[11px] text-slate-400 block font-mono">
                             Hàng tối đa (Rows):
                           </label>
@@ -1899,9 +1997,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                             type="number"
                             min={3}
                             max={90}
-                            value={maxRows}
+                            value={displayRows}
+                            disabled={isFixedText}
                             onChange={(e) => updatePdf({ rows: Math.max(3, Math.min(90, parseInt(e.target.value, 10) || 3)) })}
-                            className="w-full text-slate-800 font-semibold focus:outline-none"
+                            className={`w-full font-semibold focus:outline-none ${isFixedText ? 'bg-transparent text-slate-500 cursor-not-allowed' : 'text-slate-800'}`}
                           />
                         </div>
 
@@ -2194,6 +2293,123 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 >
                   <Sliders className="w-3.5 h-3.5 text-slate-500" />
                   <span>Code128 Properties</span>
+                </button>
+              </>
+            ) : (field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED" ? (
+              <>
+                {(() => {
+                  const bf = field as BarcodeField;
+                  const currentMag = bf.magPercent !== undefined ? bf.magPercent : 50.5;
+                  const currentBarHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.67;
+                  const currentType = bf.gs1DatabarType || "RSSExpandedStacked";
+                  const currentSegments = bf.maxSegments || 10;
+                  const isStacked = currentType === "RSSExpandedStacked" || currentType === "GS1 DataBar Expanded Stacked";
+
+                  return (
+                    <div className="space-y-2 text-xs">
+
+                      <div className="grid grid-cols-2 gap-2">
+                        {/* Magnification */}
+                        <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Độ phóng đại:
+                          </label>
+                          <select
+                            value={currentMag}
+                            onChange={(e) => {
+                              const mag = parseFloat(e.target.value);
+                              const hMap: Record<number, number> = {
+                                25.2: 2.83,
+                                50.5: 5.67,
+                                75.7: 8.50,
+                                101.0: 11.34,
+                                126.2: 14.18,
+                                151.5: 17.01,
+                                176.7: 19.85,
+                              };
+                              const nextH = hMap[mag] ?? currentBarHeight;
+                              handleBarcodeScaleChange(mag, nextH);
+                            }}
+                            className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px] cursor-pointer"
+                          >
+                            {GS1_DATABAR_MAGNIFICATION_PRESETS.map((p) => (
+                              <option key={p} value={p}>
+                                {p.toFixed(1)}%
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Bar Height */}
+                        <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                          <label className="text-[11px] text-slate-400 block font-mono">
+                            Chiều cao vạch:
+                          </label>
+                          <div className="flex items-center">
+                            <input
+                              type="number"
+                              readOnly
+                              value={currentBarHeight.toFixed(2)}
+                              className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px] cursor-default"
+                            />
+                            <span className="text-[11px] text-slate-400 font-mono ml-1">
+                              mm
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Maximum Segments */}
+                      <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+                        <label className="text-[11px] text-slate-400 block font-mono">
+                          Maximum Segments (2..22):
+                        </label>
+                        <select
+                          disabled={!isStacked}
+                          value={currentSegments}
+                          onChange={(e) => {
+                            const seg = parseInt(e.target.value, 10);
+                            const nextCfg = {
+                              ...(bf.gs1DatabarConfig || {}),
+                              maxSegments: seg,
+                              dataContent: bf.dataContent,
+                              compositeRequired: !!bf.compositeRequired,
+                              compositeBarcodeData: bf.compositeBarcodeData,
+                            };
+                            const bounds = calculateGs1DatabarBounds(
+                              nextCfg as any,
+                              currentMag,
+                              currentBarHeight,
+                              bf.humanReadable !== false
+                            );
+                            onChange({
+                              ...bf,
+                              maxSegments: seg,
+                              widthMm: bounds.widthMm,
+                              heightMm: bounds.heightMm,
+                              gs1DatabarConfig: nextCfg as any,
+                            } as BarcodeField);
+                          }}
+                          className={`w-full bg-transparent font-medium text-slate-800 focus:outline-none text-[12px] ${!isStacked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          {[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  onClick={onOpenModal}
+                  className="w-full py-1.5 text-xs text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded font-medium transition-colors flex items-center justify-center gap-1.5 shadow-sm mt-1"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-500" />
+                  <span>GS1 DataBar Expanded Properties</span>
                 </button>
               </>
             ) : (

@@ -22,6 +22,10 @@ export interface BarcodeRenderOptions {
   eclevel?: number | string;
   moduleSizeMm?: number;
   truncated?: boolean;
+  gs1DatabarType?: 'GS1 DataBar Expanded' | 'GS1 DataBar Expanded Stacked' | 'RSSExpanded' | 'RSSExpandedStacked';
+  maxSegments?: number;
+  compositeRequired?: boolean;
+  compositeBarcodeData?: string;
 }
 
 export async function renderBarcodeDataUrl(
@@ -40,7 +44,10 @@ export async function renderBarcodeDataUrl(
     ITF: 'interleaved2of5',
     DataMatrix: 'datamatrix',
     QR: 'qrcode',
-    PDF417: 'pdf417'
+    PDF417: 'pdf417',
+    GS1_DATABAR_EXPANDED: 'databarexpanded',
+    RSSExpanded: 'databarexpanded',
+    RSSExpandedStacked: 'databarexpandedstacked'
   };
 
   const bcid = bcidMap[symbology] || (symbology === 'EAN128' ? 'gs1-128' : 'code128');
@@ -96,9 +103,8 @@ export async function renderBarcodeDataUrl(
 
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          // 1. Nền trắng
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+          // 1. Nền trong suốt chuẩn CLARiSOFT
+          ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
           // 2. Vị trí bắt đầu của thanh vạch
           const startX = (bearerBoxModules + hGaugeModules + quietModules) * modulePx;
@@ -281,8 +287,8 @@ export async function renderBarcodeDataUrl(
 
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+        // Nền trong suốt chuẩn CLARiSOFT
+        ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
         const startX = bearerBoxPx + hGaugePx + quietPx;
         const startY = (hasBearerBars || hasBearerBox) ? borderThicknessPx : 0;
@@ -406,6 +412,205 @@ export async function renderBarcodeDataUrl(
       return canvas.toDataURL('image/png');
     } catch (e) {
       console.warn('PDF417 renderer error, falling back:', e);
+    }
+  }
+
+  // XỬ LÝ RIÊNG CHO GS1 DATABAR EXPANDED / STACKED & COMPOSITE
+  const isGs1Databar =
+    symbology === 'GS1_DATABAR_EXPANDED' ||
+    symbology === 'RSSExpanded' ||
+    symbology === 'RSSExpandedStacked';
+  if (isGs1Databar) {
+    try {
+      const isStacked =
+        options?.gs1DatabarType === 'GS1 DataBar Expanded Stacked' ||
+        options?.gs1DatabarType === 'RSSExpandedStacked' ||
+        symbology === 'RSSExpandedStacked';
+      const hasComposite = !!options?.compositeRequired;
+      let compText = options?.compositeBarcodeData || '';
+      if (hasComposite && !compText) {
+        compText = '(10)12312312asdaszzxczxc';
+      }
+
+      let databarBcid = isStacked ? 'databarexpandedstacked' : 'databarexpanded';
+      if (hasComposite) {
+        databarBcid = isStacked
+          ? 'databarexpandedstackedcomposite'
+          : 'databarexpandedcomposite';
+      }
+
+      let inputText = formattedText || '(01)05012345123455';
+      if (hasComposite && compText) {
+        inputText = `${inputText}|${compText}`;
+      }
+
+      const mag = options?.magPercent ?? 50.5;
+      const scale = 4; // Độ phân giải siêu cao (300 DPI chuẩn đầu in DataFlex)
+      const segments = options?.maxSegments || 10;
+
+      const bwipOpts: any = {
+        bcid: databarBcid,
+        text: inputText,
+        scale,
+        includetext: false,
+        textxalign: 'center',
+        paddingwidth: 0,
+        paddingheight: 0,
+        monochrome: true,
+        dontlint: true
+      };
+
+      if (isStacked) {
+        bwipOpts.segments = segments;
+      }
+
+      const barcodeCanvas = document.createElement('canvas');
+      bwipjs.toCanvas(barcodeCanvas, bwipOpts);
+
+      // XỬ LÝ ĐẶC THÙ CHO COMPOSITE 2D (MicroPDF417 CC-A/B) CHUẨN VIDEOJET CLARiSOFT:
+      // Mặc định BWIPP tự động thêm lề padding trái (cclpad) để căn giữa cụm Composite Component.
+      // Tuy nhiên trong Videojet CLARiSOFT gốc, cụm Composite luôn được CĂN LỀ TRÁI (Left-aligned),
+      // xuất phát từ module đầu tiên gióng thẳng hàng với đỉnh của vạch mã vạch Linear.
+      if (hasComposite) {
+        try {
+          const bctx = barcodeCanvas.getContext('2d');
+          if (bctx) {
+            const w = barcodeCanvas.width;
+            const h = barcodeCanvas.height;
+            const imgData = bctx.getImageData(0, 0, w, h);
+            const data = imgData.data;
+
+            // Tìm độ lệch firstBlackX (padding trái do BWIPP tạo ra)
+            let firstBlackX = -1;
+            let lastBlackX = -1;
+            let startY = 0;
+            for (let y = 0; y < Math.min(25, h); y++) {
+              for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                if (data[idx + 3] > 100 && data[idx] < 100) {
+                  if (firstBlackX === -1 || x < firstBlackX) firstBlackX = x;
+                  if (x > lastBlackX) lastBlackX = x;
+                }
+              }
+              if (firstBlackX !== -1) {
+                startY = y;
+                break;
+              }
+            }
+
+            if (firstBlackX > 10) {
+              const shiftX = firstBlackX;
+              const ccWidth = lastBlackX - firstBlackX + 1;
+
+              // Tìm chiều cao của vùng CC (các hàng có minX xấp xỉ shiftX)
+              let ccBottomY = startY;
+              for (let y = startY; y < Math.min(Math.round(h * 0.35), h); y++) {
+                let rowMinX = -1;
+                for (let x = 0; x < w; x++) {
+                  const idx = (y * w + x) * 4;
+                  if (data[idx + 3] > 100 && data[idx] < 100) {
+                    rowMinX = x;
+                    break;
+                  }
+                }
+                if (rowMinX !== -1 && rowMinX >= shiftX - 8) {
+                  ccBottomY = y + 1;
+                } else if (rowMinX !== -1 && rowMinX < shiftX - 8) {
+                  // Đã sang hàng separator hoặc linear barcode
+                  break;
+                }
+              }
+
+              const ccHeight = ccBottomY;
+              if (ccHeight > 0 && ccWidth > 0) {
+                // Ước tính kích thước 1 module theo pixel
+                const approxModulePx = Math.max(1, Math.round(shiftX / 51));
+                const destX = approxModulePx; // module 1 thẳng hàng với Linear Barcode
+                const totalCleanWidth = destX + ccWidth;
+
+                // Lấy ImageData của vùng CC
+                const ccData = bctx.getImageData(shiftX, 0, ccWidth, ccHeight);
+
+                // Xoá dải CC từ y = 0 đến ccHeight thành trong suốt
+                bctx.clearRect(0, 0, w, ccHeight);
+
+                // Vẽ lại CC căn lề trái tại destX
+                bctx.putImageData(ccData, destX, 0);
+
+                // Đối với hàng separator ngay bên dưới CC (chiều cao khoảng 1 module)
+                // Ta cũng xoá sạch phần sau totalCleanWidth thành trong suốt
+                const sepHeight = Math.max(1, approxModulePx);
+                bctx.clearRect(totalCleanWidth, ccHeight, w - totalCleanWidth, sepHeight);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Could not align composite component to left:', e);
+        }
+      }
+
+      const hasText = options?.includetext !== false;
+      if (!hasText) {
+        return barcodeCanvas.toDataURL('image/png');
+      }
+
+      // Kích thước thực tế mm từ field
+      const widthMm = options?.widthMm || 38.67;
+      const heightMm = options?.heightMm || 7.50;
+
+      // Chiều cao chữ theo chuẩn CLARiSOFT: 1.83mm tại 50.5% mag (3.624 * mag / 100)
+      const hrHeightMm = Math.round(3.624 * (mag / 100) * 100) / 100;
+      const barsHeightMm = Math.max(1, heightMm - hrHeightMm);
+
+      // Giữ nguyên 100% pixel gốc của vạch barcode để không bị co dãn nhòe cạnh
+      const barsHeightPx = barcodeCanvas.height;
+      const textHeightPx = Math.max(20, Math.round(barsHeightPx * (hrHeightMm / barsHeightMm)));
+
+      canvas.width = barcodeCanvas.width;
+      canvas.height = barsHeightPx + textHeightPx;
+
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // Nền trong suốt chuẩn CLARiSOFT
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Vẽ vạch barcode 1-to-1 pixel hoàn hảo không bị nén co dãn
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(barcodeCanvas, 0, 0, canvas.width, barsHeightPx);
+
+        // Chuỗi chữ hiển thị chuẩn GS1 CLARiSOFT: có khoảng cách giữa (AI) và Data: (01) 05012345123455 (10) abc123
+        const rawText = (formattedText || '').split('|')[0] || '(01)05012345123455';
+        const displayText = rawText
+          .replace(/\((\d+)\)/g, '($1) ')
+          .replace(/\s+/g, ' ')
+          .replace(/(\S)\s*\(/g, '$1 (')
+          .trim();
+
+        // Font chữ Arial đậm bo tròn rõ nét chuẩn xác 100% như Videojet CLARiSOFT
+        let fontSizePx = Math.max(16, Math.round(textHeightPx * 0.84));
+        ctx.font = `bold ${fontSizePx}px Arial, "Helvetica Neue", "Segoe UI", sans-serif`;
+
+        // Tự động căn chỉnh font để luôn vừa vặn bề ngang
+        const textWidth = ctx.measureText(displayText).width;
+        const maxTextWidth = canvas.width * 0.98;
+        if (textWidth > maxTextWidth && textWidth > 0) {
+          fontSizePx = Math.max(12, Math.floor(fontSizePx * (maxTextWidth / textWidth)));
+          ctx.font = `bold ${fontSizePx}px Arial, "Helvetica Neue", "Segoe UI", sans-serif`;
+        }
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'center';
+        // Khung bao sát vào mép dưới của chữ (zero bottom padding) giống chuẩn CLARiSOFT gốc
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(displayText, canvas.width / 2, canvas.height);
+
+        return canvas.toDataURL('image/png');
+      }
+
+      return barcodeCanvas.toDataURL('image/png');
+    } catch (e) {
+      console.warn('GS1 DataBar Expanded renderer error, falling back:', e);
     }
   }
 

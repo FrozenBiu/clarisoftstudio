@@ -18,7 +18,10 @@ export type BarcodeSymbology =
   | 'DataMatrix'
   | 'QR'
   | 'PDF417'
-  | 'RSS14';
+  | 'RSS14'
+  | 'GS1_DATABAR_EXPANDED'
+  | 'RSSExpanded'
+  | 'RSSExpandedStacked';
 
 export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 
@@ -255,6 +258,11 @@ export interface BarcodeField extends BaseField {
   moduleSizeMm?: number; // Kích thước module PDF417 (mm)
   errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel; // Mức sửa lỗi PDF417
   pdf417Type?: import('./pdf417-helper').Pdf417Type; // Normal hoặc Truncated
+  gs1DatabarConfig?: import('./gs1-databar-helper').Gs1DatabarConfig; // Cấu hình GS1 DataBar Expanded
+  gs1DatabarType?: import('./gs1-databar-helper').Gs1DatabarSymbolType;
+  maxSegments?: number; // Maximum Segments (2..22)
+  compositeRequired?: boolean;
+  compositeBarcodeData?: string;
 }
 
 export interface GraphicField extends BaseField {

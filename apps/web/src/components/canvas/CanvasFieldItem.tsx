@@ -167,7 +167,9 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
               className={`w-full h-full object-fill pointer-events-none ${
                 isOutOfBounds ? "sepia hue-rotate-[-50deg] saturate-[300%]" : ""
               }`}
-              style={{ imageRendering: "pixelated" }}
+              style={{
+                imageRendering: "pixelated",
+              }}
             />
           ) : (
             <div
