@@ -225,6 +225,7 @@ export interface CiffDocument {
     targetPrinter: {
         model: string;
         dpi: 180 | 200 | 300 | 600;
+        xRes?: string;
         printheadWidthMm: number;
         printheadHeightMm: number;
         maxImageWidthMm?: number;

@@ -198,10 +198,32 @@ export class CiffSerializer {
             ciffVersion = (isTij || isCij) ? '23' : '24';
         }
         const dpi = doc.targetPrinter.dpi || (isTij ? 600 : 300);
-        // XRes trong CIFF: TIJ VJ8520 dùng chuẩn cố định 0.236220
-        const xResVal = isTij ? '0.236220' : (25.4 / dpi).toFixed(6);
-        const versionInfo = doc.header.versionInfo ||
-            'PyOA!LMe37jF5gGD_OEeQJPAIR3Et2HVCOk4RKDB93Hl9AjBVgIOzL2x64vRUW6NVVIKEV4BRrNNCDVG79QT0sI3l80EVVtASOLQqSDKLL6PArRE10UuH';
+        // XRes trong CIFF: Độ phân giải phần cứng chuẩn trích xuất từ CLZipherBCP2.dll
+        let xResVal;
+        if (doc.targetPrinter.xRes) {
+            xResVal = parseFloat(doc.targetPrinter.xRes).toFixed(6);
+        }
+        else if (modelUpper.includes('6230')) {
+            xResVal = '0.080000';
+        }
+        else if (modelUpper.includes('6330') || modelUpper.includes('6530') || modelUpper.includes('6420') || modelUpper.includes('6320') || modelUpper.includes('6210') || modelUpper.includes('6410') || modelUpper.includes('6510')) {
+            xResVal = '0.120000';
+        }
+        else if (isTij) {
+            xResVal = '0.236220';
+        }
+        else if (isCij) {
+            xResVal = (modelUpper.includes('1550') || modelUpper.includes('1650')) ? '0.020000' : '0.023622';
+        }
+        else if (modelUpper.includes('2380') || modelUpper.includes('CASE')) {
+            xResVal = '0.070900';
+        }
+        else {
+            xResVal = (25.4 / dpi).toFixed(6);
+        }
+        const versionInfo = (doc.header.versionInfo && doc.header.versionInfo.startsWith('PyOA!'))
+            ? doc.header.versionInfo
+            : 'PyOA!LMe37jF5gGD_OEeQJPAIR3Et2HVCOk4RKDB93Hl9AjBVgIOzL2x64vRUW8LPDPLLM!86mAHEGQDPM2OGeI9!L7qTB5LNJDUQ2RkLDXCKMCN_3KNGKyL3c1U36Rk7CzEDy9F89VfOSnEHU3RPR9UN3_CKvR8qDSEOOt9NjKM!NOi22ePM956D8Q_N7cGNBST87RkQKg98aC';
         const now = new Date();
         const curD = now.getDate();
         const curM = now.getMonth() + 1;
@@ -1025,10 +1047,6 @@ export class CiffSerializer {
             ];
         }
         const ciffObject = {
-            '?xml': {
-                '@_version': '1.0',
-                '@_encoding': 'UTF-16'
-            },
             ImageDesign: {
                 '@_Version': ciffVersion,
                 '@_xml:space': 'default',
@@ -1045,10 +1063,10 @@ export class CiffSerializer {
             ignoreAttributes: false,
             attributeNamePrefix: '@_',
             cdataPropName: '__cdata',
-            format: true,
-            indentBy: '  '
+            format: false
         });
-        return builder.build(ciffObject);
+        const xmlBody = builder.build(ciffObject);
+        return `<?xml version="1.0" encoding="UTF-16"?>\r\n${xmlBody}\r\n`;
     }
     /**
      * Đọc và phân tích cú pháp chuỗi XML CIFF ngược trở lại CiffDocument

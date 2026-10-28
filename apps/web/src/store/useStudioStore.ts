@@ -614,7 +614,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         version: isTijMultiHeadCoder(coder.model) || coder.category === 'CIJ' ? '23' : '24',
         header: {
           units: 'HundredthsOfMM',
-          versionInfo: 'Version 4.510 SP20',
+          versionInfo: '',
           designedFor: fullModelName,
           lastDownloaded: new Date().toISOString()
         },
@@ -622,6 +622,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           model: coder.model,
           mode: coder.mode,
           dpi: coder.dpi,
+          xRes: coder.xRes,
           printheadWidthMm: width,
           printheadHeightMm: hasMultiSub ? 12.7 : height,
           formatName: formatName || 'Default'
