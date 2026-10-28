@@ -1,5 +1,6 @@
 import bwipjs from 'bwip-js';
-import { Gs1Helper, formatItfHumanReadable, ItfHumanReadableStyle } from '@claritysoft/ciff-engine';
+import { Gs1Helper, formatItfHumanReadable, ItfHumanReadableStyle, getCijBarcodeHumanReadableFont, CIJ_BARCODE_GAP_DOTS } from '@claritysoft/ciff-engine';
+import { renderCijDotMatrixText } from './cijDotMatrixFont';
 
 export interface BarcodeRenderOptions {
   height?: number;
@@ -26,6 +27,7 @@ export interface BarcodeRenderOptions {
   maxSegments?: number;
   compositeRequired?: boolean;
   compositeBarcodeData?: string;
+  isCij?: boolean;
 }
 
 let ocrbFontLoaded = false;
@@ -107,27 +109,50 @@ export async function renderBarcodeDataUrl(
 
         // modulePx: Chọn độ phân giải sắc nét tương ứng với magPercent
         const magPercent = options?.magPercent || 25.0;
-        const modulePx = Math.max(3, Math.round((magPercent / 8.3333) * 2));
+        const isCij = options?.isCij !== undefined
+          ? !!options.isCij
+          : (magPercent === 42.3 || magPercent === 84.6 || magPercent === 84.7 || magPercent === 127.0 || magPercent === 169.3 || magPercent === 211.7);
+
+        const CIJ_DOT_PITCH_MM = 25.4 / 60; // 0.4233333 mm
+        const dotsPerModule = isCij ? Math.max(1, Math.round(magPercent / 42.3333)) : 1;
+        // Đảm bảo modulePx chia hết cho dotsPerModule để mỗi dot là số nguyên pixel
+        const baseModulePx = Math.max(3, Math.round((magPercent / 8.3333) * 2));
+        const modulePx = isCij ? Math.max(dotsPerModule * 2, Math.round(baseModulePx / dotsPerModule) * dotsPerModule) : baseModulePx;
+        const dotPx = isCij ? (modulePx / dotsPerModule) : modulePx;
 
         const canvasWidth = totalModules * modulePx;
 
         // Chiều cao vạch
-        const barHeightMm = options?.barHeightMm || 6.0;
-        const magMm = magPercent / 100; // ví dụ 0.25 mm/module
-        const barsHeightPx = Math.round((barHeightMm / magMm) * modulePx);
+        const barHeightMm = options?.barHeightMm || (isCij ? 8.04 : 6.0);
+        let barsHeightPx: number;
+        let textHeightPx: number;
 
-        // Chiều cao chữ Human Readable (~1.58 mm)
         const hasText = options?.includetext !== false;
-        const textHeightPx = hasText ? Math.round((1.58 / magMm) * modulePx) : 0;
+        const cijFont = getCijBarcodeHumanReadableFont(magPercent);
+
+        if (isCij) {
+          // Trên dòng CIJ: Bar Height và Text Height đều tính chính xác theo số dot ma trận nguyên vẹn
+          const barHeightDots = Math.max(1, Math.round(barHeightMm / CIJ_DOT_PITCH_MM));
+          barsHeightPx = Math.round(barHeightDots * dotPx);
+          textHeightPx = hasText ? Math.round(cijFont.heightDots * dotPx) : 0;
+        } else {
+          const magMm = magPercent / 100; // ví dụ 0.25 mm/module
+          barsHeightPx = Math.round((barHeightMm / magMm) * modulePx);
+          const hrHeightMm = 1.58;
+          textHeightPx = hasText ? Math.round((hrHeightMm / magMm) * modulePx) : 0;
+        }
 
         // Độ dày viền Bearer
-        const hasBearer = !!(options?.bearerBars || options?.bearerBox);
+        const hasBearer = !isCij && !!(options?.bearerBars || options?.bearerBox);
         const borderThicknessPx = hasBearer
           ? Math.max(3, Math.round(modulePx * 1.5))
           : 0;
 
-        // Chiều cao canvas chuẩn xác 100% theo CLARiSOFT: barsHeightPx + textHeightPx
-        const canvasHeight = barsHeightPx + textHeightPx;
+        // Khoảng cách chuẩn giữa vạch và chữ trên CIJ: 2 dots
+        const gapPx = (isCij && hasText) ? Math.round(CIJ_BARCODE_GAP_DOTS * dotPx) : 0;
+
+        // Chiều cao canvas chuẩn xác 100% theo CLARiSOFT: barsHeightPx + gapPx + textHeightPx
+        const canvasHeight = barsHeightPx + gapPx + textHeightPx;
 
         canvas.width = canvasWidth;
         canvas.height = canvasHeight;
@@ -155,22 +180,34 @@ export async function renderBarcodeDataUrl(
             curX += w;
           }
 
-          // 4. Vẽ Human Readable Text (rõ nét, font monospace, căn giữa, nằm hoàn toàn dưới vạch/khung)
+          // 4. Vẽ Human Readable Text (chuẩn xác: cách vạch 2 dots gap trên CIJ và dùng font ma trận chấm sắc nét)
           if (hasText) {
-            const textY = barsHeightPx;
-            const textCenterY = textY + (textHeightPx / 2);
+            const textY = barsHeightPx + gapPx;
             const textCenterX = startX + (symbolModules * modulePx) / 2;
 
-            ctx.fillStyle = '#000000';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
-            ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
-            try {
-              (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
-            } catch {}
-
-            ctx.fillText(formattedText, textCenterX, textCenterY);
+            if (isCij) {
+              // Font ma trận chấm (Dot Matrix Bitmap Font) chuẩn của Videojet CIJ
+              renderCijDotMatrixText(
+                ctx,
+                formattedText,
+                textCenterX,
+                textY,
+                dotPx,
+                cijFont.heightDots,
+                '#000000'
+              );
+            } else {
+              const textCenterY = textY + (textHeightPx / 2);
+              ctx.fillStyle = '#000000';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
+              ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
+              try {
+                (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
+              } catch {}
+              ctx.fillText(formattedText, textCenterX, textCenterY);
+            }
           }
 
           // 5. Vẽ Bearer Bars (2 thanh ngang ở đỉnh và đáy của barsHeightPx)
@@ -298,16 +335,23 @@ export async function renderBarcodeDataUrl(
 
       const canvasWidth = symbolWidthPx + (quietPx * 2) + (bearerBoxPx * 2) + (hGaugePx * 2);
 
+      const isCij = options?.isCij !== undefined
+        ? !!options.isCij
+        : (magPercent === 42.3 || magPercent === 84.6 || magPercent === 84.7 || magPercent === 127.0);
+
+      const cijFont = getCijBarcodeHumanReadableFont(magPercent);
       const barHeightMm = options?.barHeightMm || 10.0;
       const hasText = options?.includetext !== false;
-      const textHeightMm = hasText ? 1.58 : 0;
-      const totalHeightMm = barHeightMm + textHeightMm;
+      const textHeightMm = hasText ? (isCij ? cijFont.heightMm : 1.58) : 0;
+      const gapMm = (isCij && hasText) ? Number((CIJ_BARCODE_GAP_DOTS * (25.4 / 60)).toFixed(2)) : 0;
+      const totalHeightMm = barHeightMm + gapMm + textHeightMm;
 
       // Chiều cao canvas tỷ lệ chuẩn theo mm so với canvasWidth (41.58mm ở 25% mag)
       const totalWidthMm = 41.58 * ((options?.magPercent || 25.0) / 25.0);
       const canvasHeight = Math.round(canvasWidth * (totalHeightMm / totalWidthMm));
-      const barsHeightPx = Math.round(canvasHeight * (barHeightMm / totalHeightMm));
-      const textHeightPx = canvasHeight - barsHeightPx;
+      const barsHeightPx = Math.round(canvasWidth * (barHeightMm / totalWidthMm));
+      const gapPx = (isCij && hasText) ? Math.round(canvasWidth * (gapMm / totalWidthMm)) : 0;
+      const textHeightPx = canvasHeight - barsHeightPx - gapPx;
 
       const borderThicknessPx = (hasBearerBars || hasBearerBox)
         ? Math.max(3, Math.round(canvasHeight * 0.08))
@@ -340,20 +384,32 @@ export async function renderBarcodeDataUrl(
         // Vẽ Human Readable Text
         if (hasText) {
           const displayString = formatItfHumanReadable(cleanDigits, options?.humanReadableStyle);
-          const textY = barsHeightPx;
-          const textCenterY = textY + (textHeightPx / 2);
+          const textY = barsHeightPx + gapPx;
           const textCenterX = startX + (symbolWidthPx / 2);
 
-          ctx.fillStyle = '#000000';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
-          ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
-          try {
-            (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
-          } catch {}
-
-          ctx.fillText(displayString, textCenterX, textCenterY);
+          if (isCij) {
+            const dotPx = textHeightPx / cijFont.heightDots;
+            renderCijDotMatrixText(
+              ctx,
+              displayString,
+              textCenterX,
+              textY,
+              dotPx,
+              cijFont.heightDots,
+              '#000000'
+            );
+          } else {
+            const textCenterY = textY + (textHeightPx / 2);
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const fontSize = Math.max(12, Math.round(textHeightPx * 0.72));
+            ctx.font = `normal ${fontSize}px "OCRB", "OCRB_V8", "OCR-B", "OCR-B 10 Pitch BT", "Lucida Console", "Courier New", Consolas, monospace`;
+            try {
+              (ctx as any).letterSpacing = `${Math.max(1, Math.round(modulePx * 0.7))}px`;
+            } catch {}
+            ctx.fillText(displayString, textCenterX, textCenterY);
+          }
         }
 
         // Vẽ Bearer Bars (2 thanh ngang ở đỉnh và đáy của barsHeightPx)

@@ -98,6 +98,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
   const [isAdvancedDateOpen, setIsAdvancedDateOpen] = useState<boolean>(false);
   const [isCalcManagerOpen, setIsCalcManagerOpen] = useState<boolean>(false);
   const calculationTemplates = getDocumentCalculations(customCalculations);
+  const isCij = isCijCoder(coderModel);
   const modalRef = useRef<HTMLDivElement>(null);
   const prevFieldIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
@@ -2203,13 +2204,19 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.1"
                       value={draftField.xMm}
+                      readOnly={isCij}
+                      disabled={isCij}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
                           xMm: parseFloat(e.target.value) || 0,
                         })
                       }
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
+                        isCij
+                          ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                          : "bg-white"
+                      }`}
                     />
                   </div>
                   <div>
@@ -2220,13 +2227,19 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.1"
                       value={draftField.yMm}
+                      readOnly={isCij}
+                      disabled={isCij}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
                           yMm: parseFloat(e.target.value) || 0,
                         })
                       }
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
+                      className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
+                        isCij
+                          ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                          : "bg-white"
+                      }`}
                     />
                   </div>
                   <div>
@@ -2237,8 +2250,8 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.01"
                       value={draftField.widthMm}
-                      readOnly={isTextOrTime || isBarcode}
-                      disabled={isTextOrTime || isBarcode}
+                      readOnly={isCij || isTextOrTime || isBarcode}
+                      disabled={isCij || isTextOrTime || isBarcode}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
@@ -2246,7 +2259,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         })
                       }
                       className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
-                        isTextOrTime || isBarcode
+                        isCij || isTextOrTime || isBarcode
                           ? "bg-slate-100 text-slate-500 cursor-not-allowed"
                           : "bg-white"
                       }`}
@@ -2260,8 +2273,8 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                       type="number"
                       step="0.01"
                       value={draftField.heightMm}
-                      readOnly={isTextOrTime || isBarcode}
-                      disabled={isTextOrTime || isBarcode}
+                      readOnly={isCij || isTextOrTime || isBarcode}
+                      disabled={isCij || isTextOrTime || isBarcode}
                       onChange={(e) =>
                         setDraftField({
                           ...draftField,
@@ -2269,7 +2282,7 @@ export const FieldPropertiesModal: React.FC<FieldPropertiesModalProps> = ({
                         })
                       }
                       className={`w-full border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold ${
-                        isTextOrTime || isBarcode
+                        isCij || isTextOrTime || isBarcode
                           ? "bg-slate-100 text-slate-500 cursor-not-allowed"
                           : "bg-white"
                       }`}

@@ -24,19 +24,20 @@ export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
   coderModel,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const isCij = isCijCoder(coderModel);
 
   // Defaults
   const barcodeType = field.barcodeType || 'Fixed Text';
-  const magPercent = field.magPercent !== undefined ? field.magPercent : 16.7;
-  const barHeightMm = field.barHeightMm !== undefined ? field.barHeightMm : 5.17;
+  const magPercent = field.magPercent !== undefined ? field.magPercent : (isCij ? 84.7 : 16.7);
+  const barHeightMm = field.barHeightMm !== undefined ? field.barHeightMm : (isCij ? 10.0 : 5.17);
   const humanReadable = field.humanReadable !== undefined ? field.humanReadable : true;
-  const bearerBars = !!field.bearerBars;
-  const bearerBox = !!field.bearerBox;
-  const hGauges = !!field.hGauges;
+  const bearerBars = !isCij && !!field.bearerBars;
+  const bearerBox = !isCij && !!field.bearerBox;
+  const hGauges = !isCij && !!field.hGauges;
 
   // Logic ràng buộc Quiet Margins:
-  // Nếu Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled.
-  const isQuietMarginsLocked = bearerBars || bearerBox || hGauges;
+  // Trên máy in CIJ, hoặc nếu Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled.
+  const isQuietMarginsLocked = isCij || bearerBars || bearerBox || hGauges;
   const quietMargins = isQuietMarginsLocked ? true : (field.quietMargins !== undefined ? field.quietMargins : true);
 
   // Cập nhật thuộc tính và tự động tính toán lại kích thước widthMm & heightMm
@@ -45,11 +46,11 @@ export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
     const nextMagPercent = changes.magPercent !== undefined ? changes.magPercent : magPercent;
     const nextBarHeightMm = changes.barHeightMm !== undefined ? changes.barHeightMm : barHeightMm;
     const nextHumanReadable = changes.humanReadable !== undefined ? changes.humanReadable : humanReadable;
-    const nextBearerBars = changes.bearerBars !== undefined ? changes.bearerBars : bearerBars;
-    const nextBearerBox = changes.bearerBox !== undefined ? changes.bearerBox : bearerBox;
-    const nextHGauges = changes.hGauges !== undefined ? changes.hGauges : hGauges;
+    const nextBearerBars = isCij ? false : (changes.bearerBars !== undefined ? changes.bearerBars : bearerBars);
+    const nextBearerBox = isCij ? false : (changes.bearerBox !== undefined ? changes.bearerBox : bearerBox);
+    const nextHGauges = isCij ? false : (changes.hGauges !== undefined ? changes.hGauges : hGauges);
 
-    const lockedQuiet = nextBearerBars || nextBearerBox || nextHGauges;
+    const lockedQuiet = isCij || nextBearerBars || nextBearerBox || nextHGauges;
     const nextQuietMargins = lockedQuiet ? true : (changes.quietMargins !== undefined ? changes.quietMargins : quietMargins);
 
     // Tính bounds mới
@@ -61,7 +62,8 @@ export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
       nextBearerBars,
       nextBearerBox,
       nextHGauges,
-      nextQuietMargins
+      nextQuietMargins,
+      isCij
     );
 
     const updated: BarcodeField = {
@@ -283,58 +285,59 @@ export const Code128PropertiesTab: React.FC<Code128PropertiesTabProps> = ({
           </span>
         </label>
 
-        {/* Bearer Bars (loại trừ Bearer Box) */}
-        <label className={`flex items-center gap-2 select-none ${bearerBox ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+        {/* Bearer Bars (loại trừ Bearer Box, không khả dụng trên CIJ) */}
+        <label className={`flex items-center gap-2 select-none ${isCij || bearerBox ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
           <input
             type="checkbox"
-            disabled={bearerBox}
-            checked={bearerBars}
+            disabled={isCij || bearerBox}
+            checked={isCij ? false : bearerBars}
             onChange={(e) => handleToggleBearerBars(e.target.checked)}
             className="w-3.5 h-3.5 text-blue-600 rounded border-neutral-300 dark:border-neutral-700"
           />
-          <span className="text-xs text-neutral-700 dark:text-neutral-300">
+          <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
             Bearer Bars
           </span>
         </label>
 
-        {/* Bearer Box (loại trừ Bearer Bars) */}
-        <label className={`flex items-center gap-2 select-none ${bearerBars ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+        {/* Bearer Box (loại trừ Bearer Bars, không khả dụng trên CIJ) */}
+        <label className={`flex items-center gap-2 select-none ${isCij || bearerBars ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
           <input
             type="checkbox"
-            disabled={bearerBars}
-            checked={bearerBox}
+            disabled={isCij || bearerBars}
+            checked={isCij ? false : bearerBox}
             onChange={(e) => handleToggleBearerBox(e.target.checked)}
             className="w-3.5 h-3.5 text-blue-600 rounded border-neutral-300 dark:border-neutral-700"
           />
-          <span className="text-xs text-neutral-700 dark:text-neutral-300">
+          <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
             Bearer Box
           </span>
         </label>
 
-        {/* HGauges */}
-        <label className="flex items-center gap-2 cursor-pointer select-none">
+        {/* HGauges (không khả dụng trên CIJ) */}
+        <label className={`flex items-center gap-2 select-none ${isCij ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
           <input
             type="checkbox"
-            checked={hGauges}
+            disabled={isCij}
+            checked={isCij ? false : hGauges}
             onChange={(e) => handleToggleHGauges(e.target.checked)}
             className="w-3.5 h-3.5 text-blue-600 rounded border-neutral-300 dark:border-neutral-700"
           />
-          <span className="text-xs text-neutral-700 dark:text-neutral-300">
+          <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
             HGauges
           </span>
         </label>
 
-        {/* Quiet Margins - nếu Bearer Bars, Bearer Box hoặc HGauges bật thì luôn true và disabled */}
+        {/* Quiet Margins - nếu là CIJ hoặc nếu Bearer Bars, Bearer Box hoặc HGauges bật thì luôn true và disabled */}
         <label className={`flex items-center gap-2 select-none ${isQuietMarginsLocked ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}>
           <input
             type="checkbox"
             disabled={isQuietMarginsLocked}
-            checked={quietMargins}
+            checked={isCij ? true : quietMargins}
             onChange={(e) => updateProps({ quietMargins: e.target.checked })}
             className="w-3.5 h-3.5 text-blue-600 rounded border-neutral-300 dark:border-neutral-700"
           />
-          <span className="text-xs text-neutral-700 dark:text-neutral-300">
-            Quiet Margins {isQuietMarginsLocked && '(Tự động bật khi có Bearer Bars/Box/HGauges)'}
+          <span className={`text-xs ${isCij ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
+            Quiet Margins
           </span>
         </label>
       </div>

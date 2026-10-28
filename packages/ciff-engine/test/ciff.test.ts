@@ -365,9 +365,53 @@ async function runTests() {
       }
       console.log('   -> Roundtrip kiểm thử toàn diện Counter_sample.ciff đạt 100% độ chính xác!');
     }
-  } else {
-    console.log('   (Không tìm thấy sample_job.ciff tại đường dẫn tương đối)');
   }
+
+  // 7. Kiểm thử cơ chế tự động mở rộng chiều rộng của dòng CIJ khi nội dung vượt quá mặc định
+  console.log('\n7. Kiểm thử CIJ tự động mở rộng ImageWidth và MaxImageWidth theo nội dung in:');
+  const cijDoc: CiffDocument = {
+    version: '23',
+    header: {
+      units: 'HundredthsOfMM',
+      versionInfo: 'Version 4.510 SP20',
+      designedFor: 'Videojet VJ1280'
+    },
+    targetPrinter: {
+      model: 'VJ1280',
+      dpi: 200,
+      printheadWidthMm: 84.67,
+      printheadHeightMm: 14.39,
+      formatName: '34-high'
+    },
+    jobMetadata: { jobCode: 'CIJ_LONG_CODE128', description: 'Test CIJ auto expansion' },
+    fields: [
+      {
+        id: 'barcode_long',
+        name: 'BarcodeLong',
+        type: 'BARCODE',
+        symbology: 'Code128',
+        xMm: 0,
+        yMm: 0,
+        widthMm: 114.2, // Vượt quá 84.67mm
+        heightMm: 14.39,
+        rotation: 0,
+        mag: 2,
+        barHeightDots: 80,
+        humanReadable: true,
+        humanReadablePos: 'BELOW',
+        dataContent: '12345678901234567890'
+      }
+    ]
+  };
+
+  const cijXml = CiffSerializer.serialize(cijDoc);
+  if (!cijXml.includes('<ImageWidth>11420</ImageWidth>')) {
+    throw new Error('CIJ XML phải mở rộng ImageWidth lên 11420 tương ứng 114.2mm!');
+  }
+  if (!cijXml.includes('<MaxImageWidth>11420</MaxImageWidth>')) {
+    throw new Error('CIJ XML phải đảm bảo MaxImageWidth >= ImageWidth (11420)!');
+  }
+  console.log('   -> ImageWidth và MaxImageWidth đã tự động mở rộng chính xác: 114.2mm (11420 hMM)');
 
   console.log('\n>>> TẤT CẢ CÁC BÀI TEST ĐÃ VƯỢT QUA 100%! <<<');
 }

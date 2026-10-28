@@ -1,5 +1,6 @@
 import { CiffField, MergeFieldConfig } from './types';
 import { Gs1Helper } from './gs1-helper';
+import { getCijBarcodeHumanReadableFont, CIJ_BARCODE_GAP_DOTS } from './code128-helper';
 
 /**
  * Danh sách tỷ lệ phóng đại của EAN128 (GS1-128) trên dòng máy in phun liên tục Videojet CIJ
@@ -404,15 +405,21 @@ export function calculateEan128Bounds(
   bearerBars?: boolean,
   bearerBox?: boolean,
   hGauges?: boolean,
-  quietMargins?: boolean
+  quietMargins?: boolean,
+  isCij?: boolean
 ): { widthMm: number; heightMm: number } {
-  const mag = (magPercent ?? 25.0) / 100; // ví dụ 0.25 mm/module
-  const barHeight = barHeightMm ?? 6.0;
+  const isCijMode =
+    isCij !== undefined
+      ? !!isCij
+      : CIJ_EAN128_MAGNIFICATIONS.some((m) => Math.abs(m - (magPercent ?? 0)) < 0.2);
+
+  const mag = (magPercent ?? (isCijMode ? 84.7 : 25.0)) / 100; // ví dụ 0.25 mm/module
+  const barHeight = barHeightMm ?? (isCijMode ? 10.0 : 6.0);
   const hasHR = humanReadable !== false;
   const hasQuiet = quietMargins !== false || bearerBars || bearerBox || hGauges;
-  const hasBearerBars = !!bearerBars;
-  const hasBearerBox = !!bearerBox;
-  const hasHGauges = !!hGauges;
+  const hasBearerBars = !isCijMode && !!bearerBars;
+  const hasBearerBox = !isCijMode && !!bearerBox;
+  const hasHGauges = !isCijMode && !!hGauges;
 
   // Tính số modules:
   // Start (11) + FNC1 (11) = 22 modules
@@ -455,15 +462,26 @@ export function calculateEan128Bounds(
 
 
   let heightMm = barHeight;
-  if (hasHR) {
-    // Human readable text tăng thêm khoảng 1.58 mm
-    heightMm += 1.58;
+  if (isCijMode) {
+    const CIJ_DOT_PITCH_MM = 25.4 / 60;
+    const barHeightDots = Math.max(1, Math.round(barHeight / CIJ_DOT_PITCH_MM));
+    let totalDots = barHeightDots;
+    if (hasHR) {
+      const effectiveMag = magPercent ?? 84.7;
+      const cijFont = getCijBarcodeHumanReadableFont(effectiveMag);
+      totalDots += CIJ_BARCODE_GAP_DOTS + cijFont.heightDots;
+    }
+    heightMm = Number((totalDots * CIJ_DOT_PITCH_MM).toFixed(2));
+  } else {
+    if (hasHR) {
+      heightMm += 1.58;
+    }
+    heightMm = Math.round(heightMm * 100) / 100;
   }
-
 
   return {
     widthMm: Math.round(widthMm * 100) / 100,
-    heightMm: Math.round(heightMm * 100) / 100
+    heightMm
   };
 }
 

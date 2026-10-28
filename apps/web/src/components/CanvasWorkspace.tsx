@@ -56,7 +56,8 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   onOpenFilePropertiesModal
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const barcodeImages = useBarcodeRender(doc?.fields);
+  const isCij = isCijCoder(doc?.targetPrinter.model);
+  const barcodeImages = useBarcodeRender(doc?.fields, isCij);
   const [marquee, setMarquee] = React.useState<{
     startX: number;
     startY: number;
@@ -73,6 +74,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
     mmToPx: MM_TO_PX,
     doc,
     selectedFieldIds,
+    isCij,
     onUpdateField,
     onUpdateFields,
     onCursorMove,
@@ -233,27 +235,63 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   const effectiveWidthMm = isRotated90or270 ? baseHeightMm : baseWidthMm;
   const effectiveHeightMm = isRotated90or270 ? baseWidthMm : baseHeightMm;
 
-  const printheadWidthPx = doc ? effectiveWidthMm * MM_TO_PX * zoom : 0;
-  const printheadHeightPx = doc ? effectiveHeightMm * MM_TO_PX * zoom : 0;
+  // Tính toán toạ độ mép phải xa nhất và mép dưới xa nhất của toàn bộ nội dung in
+  let maxFieldRightMm = 0;
+  let maxFieldBottomMm = 0;
+  if (doc?.fields) {
+    for (const f of doc.fields) {
+      if (f.nonPrinted) continue;
+      const isRot = f.rotation === 90 || f.rotation === 270;
+      const bw = isRot ? f.heightMm : f.widthMm;
+      const bh = isRot ? f.widthMm : f.heightMm;
+      const right = f.xMm + bw;
+      const bottom = f.yMm + bh;
+      if (right > maxFieldRightMm) maxFieldRightMm = right;
+      if (bottom > maxFieldBottomMm) maxFieldBottomMm = bottom;
+    }
+  }
+
+  // Với dòng máy in phun liên tục CIJ: Chiều dài bản tin tự động mở rộng vừa bằng nội dung in nếu dài hơn mặc định
+  const finalWidthMm = isCij && !isRotated90or270
+    ? Math.max(effectiveWidthMm, maxFieldRightMm)
+    : effectiveWidthMm;
+
+  const finalHeightMm = isCij && isRotated90or270
+    ? Math.max(effectiveHeightMm, maxFieldBottomMm)
+    : effectiveHeightMm;
+
+  const printheadWidthPx = doc ? finalWidthMm * MM_TO_PX * zoom : 0;
+  const printheadHeightPx = doc ? finalHeightMm * MM_TO_PX * zoom : 0;
 
   const isFieldOutOfBounds = (f: CiffField): boolean => {
     if (!doc || f.nonPrinted) return false;
-    const maxW = effectiveWidthMm;
-    const maxH = effectiveHeightMm;
     const tolerance = 0.05;
     const isRotated = f.rotation === 90 || f.rotation === 270;
     const boundW = isRotated ? f.heightMm : f.widthMm;
     const boundH = isRotated ? f.widthMm : f.heightMm;
+
+    // Không được âm toạ độ (vượt qua lề trên hoặc lề trái)
+    if (f.xMm < -tolerance || f.yMm < -tolerance) return true;
+
+    if (isCij) {
+      // Đối với CIJ, chiều in liên tục (X khi không xoay, Y khi xoay 90/270) tự động mở rộng theo nội dung.
+      // Chỉ kiểm tra nghiêm ngặt giới hạn chiều cao ma trận dot (đầu phun)
+      if (!isRotated90or270) {
+        return f.yMm + boundH > effectiveHeightMm + tolerance;
+      } else {
+        return f.xMm + boundW > effectiveWidthMm + tolerance;
+      }
+    }
+
+    // Các dòng máy in khác (DataFlex, TIJ, Large Character) có kích thước vật lý cố định
     return (
-      f.xMm < -tolerance ||
-      f.yMm < -tolerance ||
-      f.xMm + boundW > maxW + tolerance ||
-      f.yMm + boundH > maxH + tolerance
+      f.xMm + boundW > effectiveWidthMm + tolerance ||
+      f.yMm + boundH > effectiveHeightMm + tolerance
     );
   };
 
-  const maxRulerX = doc ? Math.max(300, Math.ceil(effectiveWidthMm + 100)) : 300;
-  const maxRulerY = doc ? Math.max(200, Math.ceil(effectiveHeightMm + 100)) : 200;
+  const maxRulerX = doc ? Math.max(300, Math.ceil(finalWidthMm + 100)) : 300;
+  const maxRulerY = doc ? Math.max(200, Math.ceil(finalHeightMm + 100)) : 200;
 
   return (
     <div
@@ -363,7 +401,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
                   >
                     <span className="text-amber-400 font-bold">{orientation}°</span>
                     <span className="text-slate-300">
-                      {effectiveWidthMm.toFixed(2)} x {effectiveHeightMm.toFixed(2)} mm
+                      {finalWidthMm.toFixed(2)} x {finalHeightMm.toFixed(2)} mm
                     </span>
                   </div>
                 )}

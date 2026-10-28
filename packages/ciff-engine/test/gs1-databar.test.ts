@@ -50,10 +50,10 @@ if (f0.symbology !== 'GS1_DATABAR_EXPANDED') {
 if (f0.gs1DatabarType !== 'GS1 DataBar Expanded' && f0.gs1DatabarType !== 'GS1 DataBar Expanded Stacked') {
   throw new Error(`Symbol Type phải là GS1 DataBar Expanded hoặc Stacked, nhận: ${f0.gs1DatabarType}`);
 }
-if (f0.magPercent <= 0) {
+if (!f0.magPercent || f0.magPercent <= 0) {
   throw new Error(`MagPercent không hợp lệ, nhận: ${f0.magPercent}`);
 }
-if (f0.barHeightMm <= 0) {
+if (!f0.barHeightMm || f0.barHeightMm <= 0) {
   throw new Error(`BarHeightMm không hợp lệ, nhận: ${f0.barHeightMm}`);
 }
 if (f0.compositeRequired) {
@@ -132,11 +132,11 @@ if (!serializedXml.includes(expectedTag)) {
 if (f0.gs1DatabarType === 'GS1 DataBar Expanded Stacked' && !serializedXml.includes('<Columns>')) {
   throw new Error('Serialized XML thiếu <Columns>');
 }
-const expectedMagTag = `<Mag>${Math.round(f0.magPercent * 10)}</Mag>`;
+const expectedMagTag = `<Mag>${Math.round((f0.magPercent || 0) * 10)}</Mag>`;
 if (!serializedXml.includes(expectedMagTag)) {
   throw new Error(`Serialized XML thiếu ${expectedMagTag}`);
 }
-const expectedBchTag = `<BcH>${Math.round(f0.barHeightMm * 100)}</BcH>`;
+const expectedBchTag = `<BcH>${Math.round((f0.barHeightMm || 0) * 100)}</BcH>`;
 if (!serializedXml.includes(expectedBchTag)) {
   throw new Error(`Serialized XML thiếu ${expectedBchTag}`);
 }

@@ -1,4 +1,5 @@
 import { MergeFieldConfig } from './types';
+import { getCijBarcodeHumanReadableFont, CIJ_BARCODE_GAP_DOTS } from './code128-helper';
 
 /**
  * Danh sách tỷ lệ phóng đại chuẩn của ITF trong Videojet CLARiSOFT (bội số của 8.33%)
@@ -37,6 +38,7 @@ export interface ItfConfig {
   hGauges: boolean; // Vạch chữ H ở lề
   quietMargins: boolean; // Vùng trống hai bên (mặc định: true)
   mergeConfig?: MergeFieldConfig;
+  isCij?: boolean;
 }
 
 /**
@@ -110,9 +112,10 @@ export function calculateItfBounds(
   bearerBox?: boolean,
   hGauges?: boolean,
   quietMargins?: boolean,
-  thickThinRatio?: number
+  thickThinRatio?: number,
+  isCij?: boolean
 ): { widthMm: number; heightMm: number; symbolWidthMm: number } {
-  const config: Partial<ItfConfig> =
+  const config: Partial<ItfConfig> & { isCij?: boolean } =
     typeof configOrMagPercent === 'number'
       ? {
           magPercent: configOrMagPercent,
@@ -123,17 +126,25 @@ export function calculateItfBounds(
           hGauges,
           quietMargins,
           thickThinRatio,
+          isCij
         }
       : configOrMagPercent || {};
 
+  const isCijMode =
+    config.isCij !== undefined
+      ? !!config.isCij
+      : isCij !== undefined
+      ? !!isCij
+      : CIJ_ITF_MAGNIFICATIONS.some((m) => Math.abs(m - (config.magPercent ?? 0)) < 0.2);
+
   const content = (text || '05012345123455').replace(/\D/g, '') || '05012345123455';
-  const magPercent = config.magPercent ?? 25.0;
+  const magPercent = config.magPercent ?? (isCijMode ? 84.7 : 25.0);
   const ratio = config.thickThinRatio ?? 2.5;
   const barHeight = config.barHeightMm ?? 10.0;
   const hasHR = config.humanReadable !== false;
-  const hasBearerBars = config.bearerBars !== undefined ? !!config.bearerBars : true;
-  const hasBearerBox = !!config.bearerBox;
-  const hasHGauges = !!config.hGauges;
+  const hasBearerBars = !isCijMode && (config.bearerBars !== undefined ? !!config.bearerBars : true);
+  const hasBearerBox = !isCijMode && !!config.bearerBox;
+  const hasHGauges = !isCijMode && !!config.hGauges;
   const hasQuiet = config.quietMargins !== false || hasBearerBars || hasBearerBox || hasHGauges;
 
   // ITF mã hóa theo từng cặp 2 chữ số (interleaved)
@@ -152,15 +163,28 @@ export function calculateItfBounds(
   const unitMm = (41.58 / 120.5) * (magPercent / 25.0) * (ratio / 2.5);
   const widthMm = Math.round(symbolUnits * unitMm * 100) / 100;
 
-  // Chiều cao: barHeight + human readable (1.58mm theo chuẩn CLARiSOFT)
+  // Chiều cao: barHeight + human readable (theo font CIJ tương ứng hoặc 1.58mm cho DataFlex)
   let heightMm = barHeight;
-  if (hasHR) {
-    heightMm += 1.58;
+  if (isCijMode) {
+    const CIJ_DOT_PITCH_MM = 25.4 / 60;
+    const barHeightDots = Math.max(1, Math.round(barHeight / CIJ_DOT_PITCH_MM));
+    let totalDots = barHeightDots;
+    if (hasHR) {
+      const effectiveMag = config.magPercent ?? 84.7;
+      const cijFont = getCijBarcodeHumanReadableFont(effectiveMag);
+      totalDots += CIJ_BARCODE_GAP_DOTS + cijFont.heightDots;
+    }
+    heightMm = Number((totalDots * CIJ_DOT_PITCH_MM).toFixed(2));
+  } else {
+    if (hasHR) {
+      heightMm += 1.58;
+    }
+    heightMm = Math.round(heightMm * 100) / 100;
   }
 
   return {
     widthMm,
-    heightMm: Math.round(heightMm * 100) / 100,
+    heightMm,
     symbolWidthMm: widthMm,
   };
 }

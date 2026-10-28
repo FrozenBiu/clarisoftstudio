@@ -28,17 +28,18 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
   const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
 
   // Defaults
+  const isCij = isCijCoder(coderModel);
   const ean128Config: Ean128Config = field.ean128Config || getDefaultEan128Config();
-  const magPercent = field.magPercent !== undefined ? field.magPercent : 25.0;
-  const barHeightMm = field.barHeightMm !== undefined ? field.barHeightMm : 6.0;
+  const magPercent = field.magPercent !== undefined ? field.magPercent : (isCij ? 84.7 : 25.0);
+  const barHeightMm = field.barHeightMm !== undefined ? field.barHeightMm : (isCij ? 10.0 : 6.0);
   const humanReadable = field.humanReadable !== undefined ? field.humanReadable : true;
-  const bearerBars = !!field.bearerBars;
-  const bearerBox = !!field.bearerBox;
-  const hGauges = !!field.hGauges;
+  const bearerBars = !isCij && !!field.bearerBars;
+  const bearerBox = !isCij && !!field.bearerBox;
+  const hGauges = !isCij && !!field.hGauges;
 
   // Logic ràng buộc Quiet Margins:
-  // Nếu Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled
-  const isQuietMarginsLocked = bearerBars || bearerBox || hGauges;
+  // Trên máy in CIJ, hoặc nếu Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled
+  const isQuietMarginsLocked = isCij || bearerBars || bearerBox || hGauges;
   const quietMargins = isQuietMarginsLocked ? true : (field.quietMargins !== undefined ? field.quietMargins : true);
 
   // Hàm tính toán và cập nhật thuộc tính
@@ -53,11 +54,11 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
     const nextMagPercent = changes.magPercent !== undefined ? changes.magPercent : magPercent;
     const nextBarHeightMm = changes.barHeightMm !== undefined ? changes.barHeightMm : barHeightMm;
     const nextHumanReadable = changes.humanReadable !== undefined ? changes.humanReadable : humanReadable;
-    const nextBearerBars = changes.bearerBars !== undefined ? changes.bearerBars : bearerBars;
-    const nextBearerBox = changes.bearerBox !== undefined ? changes.bearerBox : bearerBox;
-    const nextHGauges = changes.hGauges !== undefined ? changes.hGauges : hGauges;
+    const nextBearerBars = isCij ? false : (changes.bearerBars !== undefined ? changes.bearerBars : bearerBars);
+    const nextBearerBox = isCij ? false : (changes.bearerBox !== undefined ? changes.bearerBox : bearerBox);
+    const nextHGauges = isCij ? false : (changes.hGauges !== undefined ? changes.hGauges : hGauges);
 
-    const lockedQuiet = nextBearerBars || nextBearerBox || nextHGauges;
+    const lockedQuiet = isCij || nextBearerBars || nextBearerBox || nextHGauges;
     const nextQuietMargins = lockedQuiet ? true : (changes.quietMargins !== undefined ? changes.quietMargins : quietMargins);
 
     // Tính kích thước mm mới
@@ -69,7 +70,8 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
       nextBearerBars,
       nextBearerBox,
       nextHGauges,
-      nextQuietMargins
+      nextQuietMargins,
+      isCij
     );
 
     const updated: BarcodeField = {
@@ -197,10 +199,11 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
             <span>Display Human Readable Text</span>
           </label>
 
-          <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className={`flex items-center gap-2 select-none ${isCij || bearerBox ? 'opacity-50 cursor-not-allowed text-slate-400' : 'cursor-pointer text-slate-700 dark:text-slate-300'}`}>
             <input
               type="checkbox"
-              checked={bearerBars}
+              disabled={isCij || bearerBox}
+              checked={isCij ? false : bearerBars}
               onChange={(e) => {
                 const checked = e.target.checked;
                 updateProps({
@@ -213,10 +216,11 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
             <span>Bearer Bars</span>
           </label>
 
-          <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className={`flex items-center gap-2 select-none ${isCij || bearerBars ? 'opacity-50 cursor-not-allowed text-slate-400' : 'cursor-pointer text-slate-700 dark:text-slate-300'}`}>
             <input
               type="checkbox"
-              checked={bearerBox}
+              disabled={isCij || bearerBars}
+              checked={isCij ? false : bearerBox}
               onChange={(e) => {
                 const checked = e.target.checked;
                 updateProps({
@@ -229,10 +233,11 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
             <span>Bearer Box</span>
           </label>
 
-          <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className={`flex items-center gap-2 select-none ${isCij ? 'opacity-50 cursor-not-allowed text-slate-400' : 'cursor-pointer text-slate-700 dark:text-slate-300'}`}>
             <input
               type="checkbox"
-              checked={hGauges}
+              disabled={isCij}
+              checked={isCij ? false : hGauges}
               onChange={(e) => updateProps({ hGauges: e.target.checked })}
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
             />
@@ -240,14 +245,14 @@ export const Ean128PropertiesTab: React.FC<Ean128PropertiesTabProps> = ({
           </label>
 
           <label
-            className={`flex items-center gap-2 text-slate-700 dark:text-slate-300 ${
-              isQuietMarginsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            className={`flex items-center gap-2 select-none ${
+              isQuietMarginsLocked ? 'opacity-50 cursor-not-allowed text-slate-500' : 'cursor-pointer text-slate-700 dark:text-slate-300'
             }`}
           >
             <input
               type="checkbox"
               disabled={isQuietMarginsLocked}
-              checked={quietMargins}
+              checked={isCij ? true : quietMargins}
               onChange={(e) => updateProps({ quietMargins: e.target.checked })}
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
             />

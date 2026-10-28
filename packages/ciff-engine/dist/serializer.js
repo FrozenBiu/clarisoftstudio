@@ -957,7 +957,7 @@ export class CiffSerializer {
             }
             const widthHMM = maxFieldRightHMM > 0 ? maxFieldRightHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadWidthMm);
             const heightHMM = maxFieldBottomHMM > 0 ? maxFieldBottomHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadHeightMm);
-            const maxWidthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm);
+            const maxWidthHMM = Math.max(widthHMM, CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm));
             const maxHeightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageHeightMm || doc.targetPrinter.printheadHeightMm);
             const formatName = doc.targetPrinter.formatName || 'Default';
             let subHeaderFormatName = 'Default';

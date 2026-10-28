@@ -79,4 +79,64 @@ if (!reXml.includes('<HGauge>1</HGauge>')) throw new Error('Thiếu HGauge trong
 if (!reXml.includes('<QuietMargin>0</QuietMargin>')) throw new Error('Thiếu QuietMargin 0 trong XML xuất ra');
 if (!reXml.includes('<Code128')) throw new Error('Thiếu thẻ <Code128 trong XML xuất ra');
 
+// 4. Kiểm thử đặc thù CIJ Coder (Continuous Inkjet)
+import { calculateCode128Bounds, getDefaultCode128Config, CIJ_BARCODE_GAP_DOTS, getCijBarcodeHumanReadableFont } from '../src';
+const cijConfig = getDefaultCode128Config(true);
+if (cijConfig.magPercent !== 84.7) throw new Error(`CIJ magPercent mặc định phải là 84.7, nhưng nhận được: ${cijConfig.magPercent}`);
+if (!cijConfig.autoCheckDigit) throw new Error('CIJ phải tự động tích chọn Auto Check Digit');
+if (!cijConfig.quietMargins) throw new Error('CIJ phải tự động tích chọn Quiet Margins');
+if (cijConfig.bearerBars || cijConfig.bearerBox || cijConfig.hGauges) throw new Error('CIJ không cho phép bật Bearer Bars/Box/HGauges');
+
+// Tính bounds cho Code128 với 84.7% mag và 10mm barHeight trên máy in CIJ
+// Text: 'Code128' (gồm 7 ký tự + Start + Check + Stop = 11 symbols, 132 modules gồm quiet margin 20)
+// symbolWidth = 112 * 0.847 = 94.864 mm, totalWidth = 132 * 0.847 = 111.8 mm
+// Trên CIJ: barHeight 10.0mm -> snap 24 dots (10.16mm) + gap 2 dots (0.85mm) + font 7-high (7 dots = 2.96mm) = 33 dots = 13.97 mm
+const cijBounds = calculateCode128Bounds('Code128', 84.7, 10.0, true, false, false, false, true, true);
+if (Math.abs(cijBounds.widthMm - 111.8) > 0.1) {
+  throw new Error(`Chiều rộng CIJ Code128 tính ra ${cijBounds.widthMm}mm, kỳ vọng 111.8mm`);
+}
+if (Math.abs(cijBounds.heightMm - 13.97) > 0.05) {
+  throw new Error(`Chiều cao CIJ Code128 tính ra ${cijBounds.heightMm}mm (kỳ vọng 13.97mm = 33 dots ma trận nguyên vẹn)`);
+}
+
+// Kiểm tra với barHeight 8.04mm (19 dots) + gap 2 dots + font 7-high (7 dots) = 28 dots = 11.85mm
+const cijDefaultBounds = calculateCode128Bounds('Code128', 84.7, 8.04, true, false, false, false, true, true);
+if (Math.abs(cijDefaultBounds.heightMm - 11.85) > 0.05) {
+  throw new Error(`Chiều cao mặc định CIJ tính ra ${cijDefaultBounds.heightMm}mm, kỳ vọng 11.85mm`);
+}
+console.log('   - CIJ Code128 (font 7-high, gap 2 dots, integer dots rasterization, AutoCheckDigit, QuietMargins): HỢP LỆ (111.8mm x 11.85mm - 28 dots)');
+
+// Kiểm tra 5 mức Magnification tuân thủ 5 cỡ font tương ứng theo chuẩn CLARiSOFT:
+// 42.3% -> 5-high (2.12mm)
+// 84.7% -> 7-high (2.96mm)
+// 127.0% -> 16-high (6.77mm)
+// 169.3% -> 20-high (8.47mm)
+// 211.7% -> 24-high (10.16mm)
+const testMags = [
+  { mag: 42.3, expectedFont: '5-high', hrHeight: 2.12 },
+  { mag: 84.7, expectedFont: '7-high', hrHeight: 2.96 },
+  { mag: 127.0, expectedFont: '16-high', hrHeight: 6.77 },
+  { mag: 169.3, expectedFont: '20-high', hrHeight: 8.47 },
+  { mag: 211.7, expectedFont: '24-high', hrHeight: 10.16 }
+];
+
+for (const tm of testMags) {
+  const fontInfo = getCijBarcodeHumanReadableFont(tm.mag);
+  if (fontInfo.fontName !== tm.expectedFont) {
+    throw new Error(`Mag ${tm.mag}% fontName phải là ${tm.expectedFont}, nhưng nhận được: ${fontInfo.fontName}`);
+  }
+  if (Math.abs(fontInfo.heightMm - tm.hrHeight) > 0.01) {
+    throw new Error(`Mag ${tm.mag}% heightMm phải là ${tm.hrHeight}, nhưng nhận được: ${fontInfo.heightMm}`);
+  }
+  const barDots = Math.max(1, Math.round(2.12 / (25.4 / 60))); // 5 dots (~2.12mm)
+  const b = calculateCode128Bounds('Code128', tm.mag, 2.12, true, false, false, false, true, true);
+  const expectedDots = barDots + CIJ_BARCODE_GAP_DOTS + fontInfo.heightDots;
+  const expectedTotalH = Number((expectedDots * (25.4 / 60)).toFixed(2));
+  if (Math.abs(b.heightMm - expectedTotalH) > 0.05) {
+    throw new Error(`Mag ${tm.mag}% với BarHeight 2.12mm (${barDots} dots) + gap (${CIJ_BARCODE_GAP_DOTS} dots) + ${fontInfo.fontName} (${fontInfo.heightDots} dots) = ${expectedDots} dots phải có tổng chiều cao ${expectedTotalH}mm, nhưng nhận được: ${b.heightMm}`);
+  }
+}
+console.log('   - CIJ 5 Magnifications (42.3->5h, 84.7->7h, 127->16h, 169.3->20h, 211.7->24h kèm gap 2 dots): HỢP LỆ 100%');
+
 console.log('>>> TẤT CẢ KIỂM THỬ CODE128 THÀNH CÔNG 100%! <<<');
+

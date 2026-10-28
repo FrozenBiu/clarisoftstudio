@@ -75,10 +75,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     }
 
     if (symbology === "Code128") {
-      const defaults = getDefaultCode128Config();
+      const defaults = getDefaultCode128Config(isCij);
       if (isCij) {
         defaults.magPercent = 84.7;
-        defaults.barHeightMm = 2.12;
+        defaults.barHeightMm = 10.0;
+        defaults.autoCheckDigit = true;
+        defaults.quietMargins = true;
+        defaults.bearerBars = false;
+        defaults.bearerBox = false;
+        defaults.hGauges = false;
       }
       const bounds = calculateCode128Bounds(
         defaults.dataContent,
@@ -89,6 +94,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         defaults.bearerBox,
         defaults.hGauges,
         defaults.quietMargins,
+        isCij
       );
 
       const f: BarcodeField = {
@@ -97,8 +103,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         type: "BARCODE",
         barcodeType: defaults.barcodeType,
         symbology: "Code128",
-        xMm: 5.0,
-        yMm: 10.0,
+        xMm: isCij ? 0.0 : 5.0,
+        yMm: isCij ? 0.0 : 10.0,
         widthMm: bounds.widthMm,
         heightMm: bounds.heightMm,
         rotation: 0,
@@ -120,9 +126,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     } else if (symbology === "EAN128") {
       const eanConfig = getDefaultEan128Config();
       const built = buildEan128Data(eanConfig, existingFields);
-      const magPercent = isCij ? 42.3 : 25.0;
-      const barHeightMm = isCij ? 25.0 : 6.0;
-      const quietMargins = false;
+      const magPercent = isCij ? 84.7 : 25.0;
+      const barHeightMm = isCij ? 10.0 : 6.0;
+      const quietMargins = isCij ? true : false;
       const bounds = calculateEan128Bounds(
         eanConfig,
         magPercent,
@@ -132,6 +138,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         false,
         false,
         quietMargins,
+        isCij
       );
 
       const f: BarcodeField = {
@@ -139,8 +146,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         name: generateNextFieldName(existingFields),
         type: "BARCODE",
         symbology: "EAN128",
-        xMm: 5.0,
-        yMm: 10.0,
+        xMm: isCij ? 0.0 : 5.0,
+        yMm: isCij ? 0.0 : 10.0,
         widthMm: bounds.widthMm,
         heightMm: bounds.heightMm,
         rotation: 0,

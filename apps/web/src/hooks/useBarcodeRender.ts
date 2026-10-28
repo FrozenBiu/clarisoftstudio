@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { CiffField, BarcodeField } from '@claritysoft/ciff-engine';
 import { renderBarcodeDataUrl } from '../lib/barcode-renderer';
 
-export function useBarcodeRender(fields: CiffField[] | undefined) {
+export function useBarcodeRender(fields: CiffField[] | undefined, isCij?: boolean) {
   const [barcodeImages, setBarcodeImages] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -20,15 +20,15 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
           const bf = f as BarcodeField;
           urls[bf.id] = await renderBarcodeDataUrl(bf.symbology, bf.dataContent, {
             mag: bf.mag,
-            magPercent: bf.magPercent !== undefined ? bf.magPercent : 25.0,
-            barHeightMm: bf.barHeightMm !== undefined ? bf.barHeightMm : (bf.barHeightDots ? bf.barHeightDots / 8 : 6.0),
+            magPercent: bf.magPercent !== undefined ? bf.magPercent : (isCij ? 84.7 : 25.0),
+            barHeightMm: bf.barHeightMm !== undefined ? bf.barHeightMm : (bf.barHeightDots ? bf.barHeightDots / 8 : (isCij ? 10.0 : 6.0)),
             widthMm: bf.widthMm,
             heightMm: bf.heightMm,
             includetext: bf.humanReadable !== false,
-            bearerBars: bf.bearerBars,
-            bearerBox: bf.bearerBox,
-            hGauges: bf.hGauges,
-            quietMargins: bf.quietMargins,
+            bearerBars: isCij ? false : bf.bearerBars,
+            bearerBox: isCij ? false : bf.bearerBox,
+            hGauges: isCij ? false : bf.hGauges,
+            quietMargins: isCij ? true : bf.quietMargins,
             thickThinRatio: bf.thickThinRatio,
             humanReadableStyle: bf.humanReadableStyle,
             columns: bf.pdf417Config?.columns ?? bf.columns,
@@ -41,6 +41,7 @@ export function useBarcodeRender(fields: CiffField[] | undefined) {
             maxSegments: bf.gs1DatabarConfig?.maxSegments ?? bf.maxSegments,
             compositeRequired: bf.compositeRequired ?? bf.gs1DatabarConfig?.compositeRequired,
             compositeBarcodeData: bf.compositeBarcodeData ?? bf.gs1DatabarConfig?.compositeBarcodeData,
+            isCij
           });
         }
       }

@@ -75,8 +75,10 @@ interface PropertyInspectorProps {
   dpi: number;
   coderModel?: string;
   targetPrinter?: {
+    model?: string;
     printheadWidthMm: number;
     printheadHeightMm: number;
+    orientation?: 0 | 90 | 180 | 270;
   };
   customCalculations?: DateCalculationTemplate[];
   onUpdateCustomCalculations?: (templates: DateCalculationTemplate[]) => void;
@@ -138,18 +140,25 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   const boundW = isRotated ? field.heightMm : field.widthMm;
   const boundH = isRotated ? field.widthMm : field.heightMm;
 
+  const isCij = isCijCoder(coderModel || targetPrinter?.model);
+  const isDocRotated = targetPrinter?.orientation === 90 || targetPrinter?.orientation === 270;
+  const maxW = isDocRotated ? targetPrinter?.printheadHeightMm : targetPrinter?.printheadWidthMm;
+  const maxH = isDocRotated ? targetPrinter?.printheadWidthMm : targetPrinter?.printheadHeightMm;
+
   const isOutOfBounds =
     !field.nonPrinted &&
     targetPrinter &&
     (field.xMm < -0.05 ||
       field.yMm < -0.05 ||
-      field.xMm + boundW > targetPrinter.printheadWidthMm + 0.05 ||
-      field.yMm + boundH > targetPrinter.printheadHeightMm + 0.05);
+      (!isCij && field.xMm + boundW > (maxW || 53.33) + 0.05) ||
+      (isCij && isDocRotated && field.xMm + boundW > (maxW || 14.39) + 0.05) ||
+      (isCij && !isDocRotated && field.yMm + boundH > (maxH || 14.39) + 0.05) ||
+      (!isCij && field.yMm + boundH > (maxH || 75.0) + 0.05));
 
   const isTextField =
     field.type === "TEXT_FIXED" || field.type === "TEXT_VARIABLE";
   const isBarcodeField = field.type === "BARCODE";
-  const isDimensionLocked = isTextField || isBarcodeField;
+  const isDimensionLocked = isTextField || isBarcodeField || isCij;
 
   const tf = field as TextField;
   const isTimeAdvanced =
@@ -456,10 +465,11 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
   ) => {
     if (!field || field.type !== "BARCODE") return;
     const bf = field as BarcodeField;
+    const isCijCoderType = isCijCoder(coderModel || targetPrinter?.model);
     const isEan = bf.symbology === "EAN128";
     const isItf = bf.symbology === "ITF";
-    const defaultMag = isEan || isItf ? 25.0 : 16.7;
-    const defaultBarHeight = isItf ? 10.0 : isEan ? 6.0 : 5.17;
+    const defaultMag = isCijCoderType ? 84.7 : (isEan || isItf ? 25.0 : 16.7);
+    const defaultBarHeight = isCijCoderType ? 10.0 : (isItf ? 10.0 : isEan ? 6.0 : 5.17);
     const mag =
       newMagPercent !== undefined ? newMagPercent : (bf.magPercent || defaultMag);
     const barHeight =
@@ -467,7 +477,7 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         ? newBarHeightMm
         : (bf.barHeightMm || defaultBarHeight);
 
-    const lockedQuiet = !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
+    const lockedQuiet = isCijCoderType || !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
     const quietMargins = lockedQuiet
       ? true
       : bf.quietMargins !== undefined
@@ -481,10 +491,11 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         mag,
         barHeight,
         bf.humanReadable !== false,
-        !!bf.bearerBars,
-        !!bf.bearerBox,
-        !!bf.hGauges,
+        !isCijCoderType && !!bf.bearerBars,
+        !isCijCoderType && !!bf.bearerBox,
+        !isCijCoderType && !!bf.hGauges,
         quietMargins,
+        isCijCoderType
       );
       onChange({
         ...bf,
@@ -502,10 +513,11 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
           barHeightMm: barHeight,
           thickThinRatio: bf.thickThinRatio ?? 2.5,
           humanReadable: bf.humanReadable !== false,
-          bearerBars: bf.bearerBars !== undefined ? bf.bearerBars : true,
-          bearerBox: !!bf.bearerBox,
-          hGauges: !!bf.hGauges,
+          bearerBars: !isCijCoderType && (bf.bearerBars !== undefined ? bf.bearerBars : true),
+          bearerBox: !isCijCoderType && !!bf.bearerBox,
+          hGauges: !isCijCoderType && !!bf.hGauges,
           quietMargins,
+          isCij: isCijCoderType,
         }
       );
       onChange({
@@ -522,10 +534,11 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
         mag,
         barHeight,
         bf.humanReadable !== false,
-        !!bf.bearerBars,
-        !!bf.bearerBox,
-        !!bf.hGauges,
+        !isCijCoderType && !!bf.bearerBars,
+        !isCijCoderType && !!bf.bearerBox,
+        !isCijCoderType && !!bf.hGauges,
         quietMargins,
+        isCijCoderType
       );
       onChange({
         ...bf,
@@ -643,7 +656,9 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
             <Sliders className="w-3.5 h-3.5" /> Toạ Độ & Kích Thước (mm)
           </label>
           <div className="grid grid-cols-2 gap-2 mt-1.5">
-            <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+            <div
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isCij ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+            >
               <span className="text-[11px] text-slate-400 block font-mono">
                 X Position (mm)
               </span>
@@ -651,11 +666,15 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 type="number"
                 step="0.5"
                 value={field.xMm}
+                readOnly={isCij}
+                disabled={isCij}
                 onChange={(e) => handleNumChange("xMm", e.target.value)}
-                className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isCij ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
-            <div className="bg-white border border-slate-300 rounded px-2.5 py-1 shadow-sm">
+            <div
+              className={`border border-slate-300 rounded px-2.5 py-1 shadow-sm ${isCij ? "bg-slate-100 cursor-not-allowed" : "bg-white"}`}
+            >
               <span className="text-[11px] text-slate-400 block font-mono">
                 Y Position (mm)
               </span>
@@ -663,8 +682,10 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                 type="number"
                 step="0.5"
                 value={field.yMm}
+                readOnly={isCij}
+                disabled={isCij}
                 onChange={(e) => handleNumChange("yMm", e.target.value)}
-                className="w-full bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-[13px]"
+                className={`w-full bg-transparent font-mono font-bold text-[13px] focus:outline-none ${isCij ? "text-slate-500 cursor-not-allowed" : "text-slate-800"}`}
               />
             </div>
             <div
@@ -1746,19 +1767,21 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
                       heightMm: bounds.heightMm,
                     } as BarcodeField);
                   } else if (bf.symbology === "Code128") {
-                    const mag = bf.magPercent || 16.7;
-                    const barHeight = bf.barHeightMm || 5.17;
-                    const lockedQuiet = !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
+                    const isCijCoderType = isCijCoder(coderModel || targetPrinter?.model);
+                    const mag = bf.magPercent || (isCijCoderType ? 84.7 : 16.7);
+                    const barHeight = bf.barHeightMm || (isCijCoderType ? 10.0 : 5.17);
+                    const lockedQuiet = isCijCoderType || !!bf.bearerBars || !!bf.bearerBox || !!bf.hGauges;
                     const quietMargins = lockedQuiet ? true : (bf.quietMargins !== undefined ? bf.quietMargins : true);
                     const bounds = calculateCode128Bounds(
                       newContent || "DefaultText",
                       mag,
                       barHeight,
                       bf.humanReadable !== false,
-                      !!bf.bearerBars,
-                      !!bf.bearerBox,
-                      !!bf.hGauges,
-                      quietMargins
+                      !isCijCoderType && !!bf.bearerBars,
+                      !isCijCoderType && !!bf.bearerBox,
+                      !isCijCoderType && !!bf.hGauges,
+                      quietMargins,
+                      isCijCoderType
                     );
                     onChange({
                       ...bf,
@@ -1807,75 +1830,73 @@ export const PropertyInspector: React.FC<PropertyInspectorProps> = ({
               />
             </div>
 
-            <div>
-              <span className="text-[12px] text-slate-600 block mb-1">
-                Chuẩn mã vạch
-              </span>
-              {(field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED" ? (
-                <select
-                  value={
-                    (field as BarcodeField).gs1DatabarType === "GS1 DataBar Expanded" ||
-                    (field as BarcodeField).gs1DatabarType === "RSSExpanded"
-                      ? "GS1 DataBar Expanded"
-                      : "GS1 DataBar Expanded Stacked"
-                  }
-                  onChange={(e) => {
-                    const newType = e.target.value as "GS1 DataBar Expanded" | "GS1 DataBar Expanded Stacked";
-                    const bf = field as BarcodeField;
-                    const mag = bf.magPercent !== undefined ? bf.magPercent : 50.5;
-                    const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.67;
-                    const nextCfg = {
-                      ...(bf.gs1DatabarConfig || {}),
-                      gs1DatabarType: newType,
-                      symbolType: newType,
-                      dataContent: bf.dataContent,
-                      compositeRequired: !!bf.compositeRequired,
-                      compositeBarcodeData: bf.compositeBarcodeData,
-                    };
-                    const bounds = calculateGs1DatabarBounds(
-                      nextCfg as any,
-                      mag,
-                      barHeight,
-                      bf.humanReadable !== false
-                    );
-                    onChange({
-                      ...bf,
-                      gs1DatabarType: newType,
-                      widthMm: bounds.widthMm,
-                      heightMm: bounds.heightMm,
-                      gs1DatabarConfig: nextCfg as any,
-                    } as BarcodeField);
-                  }}
-                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
-                >
-                  <option value="GS1 DataBar Expanded">GS1 DataBar Expanded</option>
-                  <option value="GS1 DataBar Expanded Stacked">GS1 DataBar Expanded Stacked</option>
-                </select>
-              ) : (
-                <select
-                  value={(field as BarcodeField).symbology}
-                  onChange={(e) =>
-                    onChange({
-                      ...field,
-                      symbology: e.target.value as any,
-                    } as BarcodeField)
-                  }
-                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
-                >
-                  <option value="Code128">Code 128</option>
-                  <option value="EAN128">EAN-128 (GS1-128)</option>
-                  <option value="ITF">ITF-14 (Thùng carton)</option>
-                  <option value="PDF417">PDF417 (2D Mã xếp chồng)</option>
-                  <option value="GS1_DATABAR_EXPANDED">GS1 DataBar Expanded</option>
-                  <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
-                  <option value="EAN8">EAN-8</option>
-                  <option value="UPCA">UPC-A</option>
-                  <option value="Code39">Code 39</option>
-                  <option value="DataMatrix">GS1 DataMatrix (Dược phẩm)</option>
-                  <option value="QR">QR Code</option>
-                </select>
-              )}
-            </div>
+            {/* Với các chuẩn Secondary Barcode (Code128, EAN128, ITF, PDF417), loại mã vạch đã được chọn cố định từ đầu nên không hiển thị dropdown thay đổi chuẩn mã vạch */}
+            {!(["Code128", "EAN128", "ITF", "PDF417"].includes((field as BarcodeField).symbology)) && (
+              <div>
+                <span className="text-[12px] text-slate-600 block mb-1">
+                  {(field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED" ? "Kiểu biểu tượng (Symbol Type)" : "Chuẩn mã vạch"}
+                </span>
+                {(field as BarcodeField).symbology === "GS1_DATABAR_EXPANDED" ? (
+                  <select
+                    value={
+                      (field as BarcodeField).gs1DatabarType === "GS1 DataBar Expanded" ||
+                      (field as BarcodeField).gs1DatabarType === "RSSExpanded"
+                        ? "GS1 DataBar Expanded"
+                        : "GS1 DataBar Expanded Stacked"
+                    }
+                    onChange={(e) => {
+                      const newType = e.target.value as "GS1 DataBar Expanded" | "GS1 DataBar Expanded Stacked";
+                      const bf = field as BarcodeField;
+                      const mag = bf.magPercent !== undefined ? bf.magPercent : 50.5;
+                      const barHeight = bf.barHeightMm !== undefined ? bf.barHeightMm : 5.67;
+                      const nextCfg = {
+                        ...(bf.gs1DatabarConfig || {}),
+                        gs1DatabarType: newType,
+                        symbolType: newType,
+                        dataContent: bf.dataContent,
+                        compositeRequired: !!bf.compositeRequired,
+                        compositeBarcodeData: bf.compositeBarcodeData,
+                      };
+                      const bounds = calculateGs1DatabarBounds(
+                        nextCfg as any,
+                        mag,
+                        barHeight,
+                        bf.humanReadable !== false
+                      );
+                      onChange({
+                        ...bf,
+                        gs1DatabarType: newType,
+                        widthMm: bounds.widthMm,
+                        heightMm: bounds.heightMm,
+                        gs1DatabarConfig: nextCfg as any,
+                      } as BarcodeField);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
+                  >
+                    <option value="GS1 DataBar Expanded">GS1 DataBar Expanded</option>
+                    <option value="GS1 DataBar Expanded Stacked">GS1 DataBar Expanded Stacked</option>
+                  </select>
+                ) : (
+                  <select
+                    value={(field as BarcodeField).symbology}
+                    onChange={(e) =>
+                      onChange({
+                        ...field,
+                        symbology: e.target.value as any,
+                      } as BarcodeField)
+                    }
+                    className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-800 focus:outline-none font-medium text-[13px]"
+                  >
+                    <option value="EAN13">EAN-13 (Tiêu chuẩn bán lẻ)</option>
+                    <option value="EAN8">EAN-8</option>
+                    <option value="UPCA">UPC-A</option>
+                    <option value="Code39">Code 39</option>
+                    <option value="DataMatrix">GS1 DataMatrix (Dược phẩm)</option>
+                    <option value="QR">QR Code</option>
+                  </select>
+                )}
+              </div>
+            )}
 
             {(field as BarcodeField).symbology === "PDF417" ? (
               <>

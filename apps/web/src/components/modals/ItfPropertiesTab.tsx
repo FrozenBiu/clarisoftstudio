@@ -28,21 +28,23 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const isCij = isCijCoder(coderModel);
+
   // Defaults
   const barcodeType = field.barcodeType || 'Fixed Text';
-  const magPercent = field.magPercent !== undefined ? field.magPercent : 25.0;
+  const magPercent = field.magPercent !== undefined ? field.magPercent : (isCij ? 84.6 : 25.0);
   const thickThinRatio = field.thickThinRatio !== undefined ? field.thickThinRatio : 2.5;
   const barHeightMm = field.barHeightMm !== undefined ? field.barHeightMm : 10.0;
   const humanReadable = field.humanReadable !== undefined ? field.humanReadable : true;
   const humanReadableStyle: ItfHumanReadableStyle = field.humanReadableStyle || 'No Formatting';
-  const autoCheckDigit = !!field.autoCheckDigit;
-  const bearerBars = field.bearerBars !== undefined ? !!field.bearerBars : true; // Mặc định true theo CLARiSOFT
-  const bearerBox = !!field.bearerBox;
-  const hGauges = !!field.hGauges;
+  const autoCheckDigit = isCij ? true : !!field.autoCheckDigit;
+  const bearerBars = isCij ? false : (field.bearerBars !== undefined ? !!field.bearerBars : true); // Mặc định true theo CLARiSOFT trên TTO
+  const bearerBox = isCij ? false : !!field.bearerBox;
+  const hGauges = isCij ? false : !!field.hGauges;
 
   // Logic ràng buộc Quiet Margins:
-  // Nếu Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled.
-  const isQuietMarginsLocked = bearerBars || bearerBox || hGauges;
+  // Nếu là CIJ hoặc Bearer Bars, Bearer Box, hoặc HGauges bật -> Quiet Margins luôn true và bị disabled.
+  const isQuietMarginsLocked = isCij || bearerBars || bearerBox || hGauges;
   const quietMargins = isQuietMarginsLocked ? true : (field.quietMargins !== undefined ? field.quietMargins : true);
 
   // Cập nhật thuộc tính và tự động tính toán lại kích thước widthMm & heightMm
@@ -137,7 +139,6 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
     });
   };
 
-  const isCij = isCijCoder(coderModel);
   const basePresets = isCij ? CIJ_ITF_MAGNIFICATIONS : ITF_MAGNIFICATION_PRESETS;
   const magPresets = basePresets.includes(magPercent)
     ? basePresets
@@ -293,39 +294,45 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
         </div>
 
         <div className="space-y-2">
-          <label className="flex items-center gap-2 cursor-pointer">
+          {/* Automatically calculate Check Digit */}
+          <label className={`flex items-center gap-2 select-none ${isCij ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}`}>
             <input
               type="checkbox"
-              checked={autoCheckDigit}
+              checked={isCij ? true : autoCheckDigit}
+              disabled={isCij}
               onChange={(e) => updateProps({ autoCheckDigit: e.target.checked })}
-              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600"
+              className={`w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600 ${isCij ? 'cursor-not-allowed' : ''}`}
             />
-            <span className="text-xs text-neutral-700 dark:text-neutral-300">
+            <span className={`text-xs ${isCij ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
               Automatically calculate Check Digit
             </span>
           </label>
 
-          <label className="flex items-center gap-2 cursor-pointer">
+          {/* Bearer Bars */}
+          <label className={`flex items-center gap-2 select-none ${isCij || bearerBox ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
             <input
               type="checkbox"
-              checked={bearerBars}
+              disabled={isCij || bearerBox}
+              checked={isCij ? false : bearerBars}
               onChange={(e) => handleToggleBearerBars(e.target.checked)}
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600"
             />
-            <span className="text-xs text-neutral-700 dark:text-neutral-300">
+            <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
               Bearer Bars
             </span>
           </label>
 
+          {/* Bearer Box */}
           <div className="space-y-1">
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className={`flex items-center gap-2 select-none ${isCij || bearerBars ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
-                checked={bearerBox}
+                disabled={isCij || bearerBars}
+                checked={isCij ? false : bearerBox}
                 onChange={(e) => handleToggleBearerBox(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600"
               />
-              <span className="text-xs text-neutral-700 dark:text-neutral-300">
+              <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
                 Bearer Box
               </span>
             </label>
@@ -333,7 +340,7 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  disabled={!bearerBox}
+                  disabled={isCij || !bearerBox}
                   defaultChecked={false}
                   className="w-3.5 h-3.5 rounded text-blue-600 border-neutral-300 disabled:opacity-40"
                 />
@@ -341,35 +348,38 @@ export const ItfPropertiesTab: React.FC<ItfPropertiesTabProps> = ({
               </label>
               <input
                 type="text"
-                disabled={!bearerBox}
+                disabled={isCij || !bearerBox}
                 defaultValue="4.80"
                 className="w-16 px-2 py-0.5 bg-neutral-100 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded text-right text-xs font-mono disabled:opacity-40"
               />
             </div>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer">
+          {/* HGauges */}
+          <label className={`flex items-center gap-2 select-none ${isCij ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
             <input
               type="checkbox"
-              checked={hGauges}
+              disabled={isCij}
+              checked={isCij ? false : hGauges}
               onChange={(e) => handleToggleHGauges(e.target.checked)}
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600"
             />
-            <span className="text-xs text-neutral-700 dark:text-neutral-300">
+            <span className={`text-xs ${isCij ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
               HGauges
             </span>
           </label>
 
+          {/* Quiet Margins */}
           <div className="space-y-1">
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className={`flex items-center gap-2 select-none ${isQuietMarginsLocked ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
-                checked={quietMargins}
+                checked={isCij ? true : quietMargins}
                 disabled={isQuietMarginsLocked}
                 onChange={(e) => updateProps({ quietMargins: e.target.checked })}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-neutral-300 dark:border-neutral-600 disabled:opacity-50"
               />
-              <span className={`text-xs ${isQuietMarginsLocked ? 'text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300'}`}>
+              <span className={`text-xs ${isQuietMarginsLocked ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
                 Quiet Margins
               </span>
             </label>
