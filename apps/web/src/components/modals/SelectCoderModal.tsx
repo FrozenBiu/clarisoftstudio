@@ -8,6 +8,7 @@ import {
   TIJ_TEMPLATES,
   CIJ_FORMATS,
 } from "../../lib/coderProfiles";
+import { useModalEscHandler } from "../../hooks/useModalEscHandler";
 
 interface SelectCoderModalProps {
   isOpen: boolean;
@@ -114,6 +115,9 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
     },
   );
 
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "SelectCoderModal");
+
   if (!isOpen) return null;
 
   const toggleModelExpand = (modelName: string) => {
@@ -173,7 +177,7 @@ export const SelectCoderModal: React.FC<SelectCoderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[13px]">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[790px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
+      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-lg w-[790px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">

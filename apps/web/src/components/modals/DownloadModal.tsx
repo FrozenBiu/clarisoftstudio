@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface DownloadModalProps {
   isOpen: boolean;
@@ -22,6 +23,9 @@ export const DownloadModal: React.FC<DownloadModalProps> = ({
   const [resetOnStartup, setResetOnStartup] = useState<boolean>(false);
   const [imageOption, setImageOption] = useState<'download' | 'select' | 'printToFile'>('select');
 
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "DownloadModal");
+
   if (!isOpen) return null;
 
   const handleAction = (type: string) => {
@@ -32,7 +36,7 @@ export const DownloadModal: React.FC<DownloadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[14px]">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
+      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-lg w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">Download - {jobCode || 'Untitled'}</span>

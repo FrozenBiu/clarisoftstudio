@@ -3,7 +3,7 @@
  */
 export type FieldRotation = 0 | 90 | 180 | 270;
 export type MeasurementUnits = 'HundredthsOfMM' | 'Dots';
-export type BarcodeSymbology = 'Code128' | 'Code39' | 'EAN13' | 'EAN8' | 'UPCA' | 'UPCE' | 'ITF' | 'EAN128' | 'DataMatrix' | 'QR' | 'PDF417' | 'RSS14';
+export type BarcodeSymbology = 'Code128' | 'Code39' | 'EAN13' | 'EAN8' | 'UPCA' | 'UPCE' | 'ITF' | 'EAN128' | 'DataMatrix' | 'QR' | 'PDF417' | 'RSS14' | 'GS1_DATABAR_EXPANDED' | 'RSSExpanded' | 'RSSExpandedStacked';
 export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 export interface BaseField {
     id: string;
@@ -167,6 +167,32 @@ export interface BarcodeField extends BaseField {
     humanReadable: boolean;
     humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
     dataContent: string;
+    barcodeType?: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database';
+    magPercent?: number;
+    barHeightMm?: number;
+    bearerBars?: boolean;
+    bearerBox?: boolean;
+    hGauges?: boolean;
+    quietMargins?: boolean;
+    autoCheckDigit?: boolean;
+    userEnteredConfig?: UserEnteredConfig;
+    mergeConfig?: MergeFieldConfig;
+    ean128Config?: import('./ean128-helper').Ean128Config;
+    thickThinRatio?: number;
+    humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)';
+    itfConfig?: import('./itf-helper').ItfConfig;
+    pdf417Config?: import('./pdf417-helper').Pdf417Config;
+    columns?: number;
+    rows?: number;
+    rowHeightMm?: number;
+    moduleSizeMm?: number;
+    errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel;
+    pdf417Type?: import('./pdf417-helper').Pdf417Type;
+    gs1DatabarConfig?: import('./gs1-databar-helper').Gs1DatabarConfig;
+    gs1DatabarType?: import('./gs1-databar-helper').Gs1DatabarSymbolType;
+    maxSegments?: number;
+    compositeRequired?: boolean;
+    compositeBarcodeData?: string;
 }
 export interface GraphicField extends BaseField {
     type: 'GRAPHIC';

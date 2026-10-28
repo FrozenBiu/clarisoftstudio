@@ -41,9 +41,6 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)
     devDependencies:
-      '@types/bwip-js':
-        specifier: ^4.0.0
-        version: 4.0.0
       '@types/node':
         specifier: ^22.10.1
         version: 22.20.5
@@ -86,6 +83,9 @@ importers:
 
   packages/ciff-engine:
     dependencies:
+      bwip-js:
+        specifier: ^4.11.4
+        version: 4.11.4
       fast-xml-parser:
         specifier: ^4.5.0
         version: 4.5.7
@@ -722,10 +722,6 @@ packages:
 
   '@types/babel__traverse@7.28.0':
     resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
-
-  '@types/bwip-js@4.0.0':
-    resolution: {integrity: sha512-R69o++0By/0pk5OwC7J9JS0axmfWRiRFpCU3dX5BQqmmPCwY0cR6tswQvFusvxUbtUeySRaQTfwYmB4symJb3A==}
-    deprecated: This is a stub types definition. bwip-js provides its own type definitions, so you do not need this installed.
 
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
@@ -1963,10 +1959,6 @@ snapshots:
   '@types/babel__traverse@7.28.0':
     dependencies:
       '@babel/types': 7.29.8
-
-  '@types/bwip-js@4.0.0':
-    dependencies:
-      bwip-js: 4.11.4
 
   '@types/estree@1.0.9': {}
 

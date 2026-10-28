@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { CiffDocument, CiffSubImage } from '@claritysoft/ciff-engine';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface FilePropertiesModalProps {
   isOpen: boolean;
@@ -58,17 +59,8 @@ export const FilePropertiesModal: React.FC<FilePropertiesModalProps> = ({
     }
   }, [doc, isOpen, hasMultiSub]);
 
-  // Phím tắt Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen, onClose });
 
   // Kéo thả hộp thoại tự do theo Title Bar
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -222,7 +214,7 @@ export const FilePropertiesModal: React.FC<FilePropertiesModalProps> = ({
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-sm w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800 text-[12px]"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.35)] rounded-lg w-[460px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800 text-[12px]"
       >
         {/* Title Bar - Drag handle, màu sắc đồng bộ các hộp thoại CLARiSOFT */}
         <div

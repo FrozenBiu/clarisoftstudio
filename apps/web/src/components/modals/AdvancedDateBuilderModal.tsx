@@ -8,6 +8,7 @@ import {
   normalizeDateTokens,
   DATE_SEPARATOR_CHAR_MAP,
 } from "../../lib/dateFormatter";
+import { useModalEscHandler } from "../../hooks/useModalEscHandler";
 
 interface AdvancedDateBuilderModalProps {
   isOpen: boolean;
@@ -78,15 +79,8 @@ export const AdvancedDateBuilderModal: React.FC<
     }
   }, [isOpen, position]);
 
-  // Escape để đóng hộp thoại
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  // Phím tắt Escape thông minh (blur input/dropdown trước, đóng modal sau)
+  useModalEscHandler({ isOpen, onClose });
 
   // Xử lý kéo thả (drag & drop)
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -199,7 +193,7 @@ export const AdvancedDateBuilderModal: React.FC<
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_16px_50px_rgba(0,0,0,0.4)] rounded-sm w-[530px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_16px_50px_rgba(0,0,0,0.4)] rounded-lg w-[530px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-slate-800"
       >
         {/* Title Bar */}
         <div

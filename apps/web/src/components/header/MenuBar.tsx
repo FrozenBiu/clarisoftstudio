@@ -34,6 +34,7 @@ interface MenuBarProps {
   canRedo?: boolean;
   onOpenSubImagePreview?: () => void;
   onOpenFilePropertiesModal?: () => void;
+  isPropertiesOpen?: boolean;
 }
 
 export const MenuBar: React.FC<MenuBarProps> = ({
@@ -65,7 +66,8 @@ export const MenuBar: React.FC<MenuBarProps> = ({
   onRedo,
   canUndo = false,
   canRedo = false,
-  onOpenSubImagePreview
+  onOpenSubImagePreview,
+  isPropertiesOpen = false
 }) => {
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
 
@@ -245,9 +247,9 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                   (onCutSelected || onDeleteSelected)();
                   closeMenu();
                 }}
-                disabled={selectedFieldIds.length === 0}
+                disabled={selectedFieldIds.length === 0 || isPropertiesOpen}
                 className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
-                  selectedFieldIds.length === 0 ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  selectedFieldIds.length === 0 || isPropertiesOpen ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
                 }`}
               >
                 <span>Cut</span>
@@ -284,9 +286,9 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                   onDeleteSelected();
                   closeMenu();
                 }}
-                disabled={selectedFieldIds.length === 0}
+                disabled={selectedFieldIds.length === 0 || isPropertiesOpen}
                 className={`w-full text-left px-4 py-1.5 flex items-center justify-between ${
-                  selectedFieldIds.length === 0 ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
+                  selectedFieldIds.length === 0 || isPropertiesOpen ? 'text-slate-400 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white'
                 }`}
               >
                 <span>Delete</span>

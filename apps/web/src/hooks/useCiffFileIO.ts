@@ -71,7 +71,10 @@ export function useCiffFileIO() {
   const openCiff = async (onLoad?: (parsed: CiffDocument, filePath?: string) => void) => {
     if (window.electronAPI) {
       try {
-        const res = await window.electronAPI.openCiff();
+        const { currentFilePath } = useStudioStore.getState();
+        const res = await window.electronAPI.openCiff(
+          currentFilePath ? { defaultPath: currentFilePath } : undefined
+        );
         if (res.success && res.content) {
           const parsed = CiffSerializer.deserialize(res.content);
           if (res.fileName) {

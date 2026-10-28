@@ -9,11 +9,14 @@ interface UseCanvasDragOptions {
   mmToPx: number;
   doc: CiffDocument | null;
   selectedFieldIds: string[];
+  isCij?: boolean;
   onUpdateField: (field: CiffField, recordHistory?: boolean) => void;
   onUpdateFields?: (fields: CiffField[], recordHistory?: boolean) => void;
   onCursorMove?: (xMm: number, yMm: number) => void;
   onSaveSnapshot?: (customDoc?: CiffDocument) => void;
 }
+
+const CIJ_DOT_PITCH_MM = 25.4 / 60; // 0.4233333 mm
 
 export function useCanvasDrag({
   containerRef,
@@ -22,6 +25,7 @@ export function useCanvasDrag({
   mmToPx,
   doc,
   selectedFieldIds,
+  isCij = false,
   onUpdateField,
   onUpdateFields,
   onCursorMove,
@@ -61,7 +65,9 @@ export function useCanvasDrag({
       const rawX = (e.clientX - rect.left - 28 + container.scrollLeft) / (mmToPx * zoom);
       const rawY = (e.clientY - rect.top - 28 + container.scrollTop) / (mmToPx * zoom);
       const curX = Math.round(rawX);
-      const curY = Math.round(rawY);
+      const curY = isCij
+        ? Number((Math.round(rawY / CIJ_DOT_PITCH_MM) * CIJ_DOT_PITCH_MM).toFixed(2))
+        : Math.round(rawY);
       onCursorMove?.(curX, curY);
     }
 
@@ -69,7 +75,7 @@ export function useCanvasDrag({
       let deltaX = (e.clientX - dragStart.x) / (mmToPx * zoom);
       let deltaY = (e.clientY - dragStart.y) / (mmToPx * zoom);
 
-      if (snapToGrid) {
+      if (snapToGrid && !isCij) {
         deltaX = Math.round(deltaX * 2) / 2; // Snap 0.5mm
         deltaY = Math.round(deltaY * 2) / 2;
       }
@@ -78,8 +84,27 @@ export function useCanvasDrag({
         .map((item) => {
           const f = doc.fields.find((field) => field.id === item.id);
           if (!f) return null;
-          const newX = Number((item.origX + deltaX).toFixed(2));
-          const newY = Number((item.origY + deltaY).toFixed(2));
+
+          let newX = Math.max(0, item.origX + deltaX);
+          if (snapToGrid) {
+            newX = Math.round(newX * 2) / 2;
+          }
+          newX = Number(newX.toFixed(2));
+
+          let newY: number;
+          if (isCij) {
+            // Máy CIJ: Vị trí Y luôn dịch chuyển từng dot ma trận một (discrete dot snapping)
+            const rawY = Math.max(0, item.origY + deltaY);
+            const dotIndex = Math.round(rawY / CIJ_DOT_PITCH_MM);
+            newY = Number((dotIndex * CIJ_DOT_PITCH_MM).toFixed(2));
+          } else {
+            newY = Math.max(0, item.origY + deltaY);
+            if (snapToGrid) {
+              newY = Math.round(newY * 2) / 2;
+            }
+            newY = Number(newY.toFixed(2));
+          }
+
           return { ...f, xMm: newX, yMm: newY };
         })
         .filter((f): f is CiffField => !!f);

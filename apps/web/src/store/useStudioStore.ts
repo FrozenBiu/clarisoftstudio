@@ -243,7 +243,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   deleteSelectedField: () => {
-    const { document: doc, selectedFieldIds, history } = get();
+    const { document: doc, selectedFieldIds, history, modals } = get();
+    if (modals.isPropertiesOpen) {
+      toast.warning('Không thể xóa trường khi đang mở hộp thoại Properties. Vui lòng đóng hộp thoại trước!');
+      return;
+    }
     if (!doc || selectedFieldIds.length === 0) return;
     const deleteSet = new Set(selectedFieldIds);
     set({
@@ -306,7 +310,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   cutSelectedFields: () => {
-    const { document: doc, selectedFieldIds, history } = get();
+    const { document: doc, selectedFieldIds, history, modals } = get();
+    if (modals.isPropertiesOpen) {
+      toast.warning('Không thể cắt trường khi đang mở hộp thoại Properties. Vui lòng đóng hộp thoại trước!');
+      return;
+    }
     if (!doc || selectedFieldIds.length === 0) return;
     const targets = doc.fields.filter((f) => selectedFieldIds.includes(f.id));
     const cloned = JSON.parse(JSON.stringify(targets)) as CiffField[];

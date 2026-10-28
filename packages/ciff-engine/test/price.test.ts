@@ -175,7 +175,7 @@ for (let i = 0; i < doc.fields.length; i++) {
 
 // 6. Kiểm tra hàm validatePriceConfig
 import { validatePriceConfig } from "../src";
-const validCfg = { ...doc.fields[7].priceConfig! }; // defaultText: 5.00, minPrice: 5.00, maxPrice: 100.00
+const validCfg = { ...(doc.fields[7] as TextField).priceConfig! }; // defaultText: 5.00, minPrice: 5.00, maxPrice: 100.00
 const r1 = validatePriceConfig(validCfg);
 if (!r1.valid)
   throw new Error(

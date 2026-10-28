@@ -1,5 +1,6 @@
 import React from 'react';
 import { CiffDocument, CiffSubImage, CiffField } from '@claritysoft/ciff-engine';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface SubImagePreviewModalProps {
   isOpen: boolean;
@@ -16,6 +17,9 @@ export const SubImagePreviewModal: React.FC<SubImagePreviewModalProps> = ({
   activeSubImageIndex,
   onSelectSubImage
 }) => {
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen && !!doc, onClose, "SubImagePreviewModal");
+
   if (!isOpen || !doc) return null;
 
   // Lấy danh sách subImages, nếu chưa có thì coi như chỉ có 1 subImage duy nhất
@@ -44,7 +48,7 @@ export const SubImagePreviewModal: React.FC<SubImagePreviewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[12px] font-sans">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[920px] max-w-[96vw] overflow-hidden flex flex-col">
+      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-lg w-[920px] max-w-[96vw] overflow-hidden flex flex-col">
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">
@@ -182,7 +186,7 @@ const SubImageThumbnail: React.FC<SubImageThumbnailProps> = ({ subImage, current
               fontSize={fontSize}
               fontWeight={f.bold ? 'bold' : 'normal'}
               fontFamily="Arial, sans-serif"
-              fill="#000000"
+              fill={f.nonPrinted ? "#868F8A" : "#000000"}
             >
               {textContent}
             </text>
@@ -197,7 +201,7 @@ const SubImageThumbnail: React.FC<SubImageThumbnailProps> = ({ subImage, current
                 y={f.yMm}
                 width={f.widthMm}
                 height={f.heightMm}
-                fill="#000000"
+                fill={f.nonPrinted ? "#868F8A" : "#000000"}
                 opacity="0.8"
               />
             </g>
@@ -213,7 +217,7 @@ const SubImageThumbnail: React.FC<SubImageThumbnailProps> = ({ subImage, current
               width={f.widthMm}
               height={f.heightMm}
               fill="none"
-              stroke="#000000"
+              stroke={f.nonPrinted ? "#868F8A" : "#000000"}
               strokeWidth="0.5"
             />
           );

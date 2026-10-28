@@ -18,7 +18,9 @@ import {
   CounterStartValueMode,
   PriceFieldConfig,
   PricePromptValue,
-  PriceCurrencyMode
+  PriceCurrencyMode,
+  BarcodeSymbology,
+  MergeFieldConfig
 } from './types';
 import { CiffConverter } from './converter';
 import {
@@ -36,6 +38,30 @@ import {
   priceToMinorUnits,
   minorUnitsToPrice
 } from './price-helper';
+import {
+  buildEan128Data,
+  getDefaultEan128Config,
+  getEan128AiDef,
+  Ean128SelectedAiItem,
+  Ean128Config,
+  parseEan128ConfigFromObjects
+} from './ean128-helper';
+import { calculateItfBounds } from './itf-helper';
+import {
+  calculatePdf417Bounds,
+  Pdf417Config,
+  Pdf417ErrorCorrectionLevel,
+  Pdf417Type
+} from './pdf417-helper';
+import {
+  calculateGs1DatabarBounds,
+  buildGs1DatabarData,
+  parseGs1DatabarConfigFromObjects,
+  getDefaultGs1DatabarConfig,
+  Gs1DatabarConfig,
+  Gs1DatabarSymbolType,
+  formatGs1DatabarDisplay
+} from './gs1-databar-helper';
 
 function extractString(val: any): string {
   if (val === undefined || val === null) return '';
@@ -632,6 +658,7 @@ export class CiffSerializer {
           W: wHMM,
           H: hHMM,
           ...(!isPriceFixed ? { Ln: 1 } : {}),
+          ...(tf.rotation ? { Orientation: tf.rotation } : {}),
           CalcData: { '__cdata': calcDataContent }
         };
 
@@ -650,30 +677,261 @@ export class CiffSerializer {
 
       if (field.type === 'BARCODE') {
         const bf = field as BarcodeField;
-        return {
-          '@_Name': fieldName,
-          FldType: 'Barcode',
-          ...(bf.nonPrinted ? { Displayed: 0 } : {}),
-          X: xHMM,
-          Y: yHMM,
-          W: wHMM,
-          H: hHMM,
-          Ln: 1,
-          CalcData: { '__cdata': bf.dataContent },
-          Data: {
+        const isCode128 = !bf.symbology || bf.symbology === 'Code128';
+        const isEan128 = bf.symbology === 'EAN128';
+        const isItf = bf.symbology === 'ITF';
+        const isPdf417 = bf.symbology === 'PDF417';
+        const isGs1Databar =
+          bf.symbology === 'GS1_DATABAR_EXPANDED' ||
+          bf.symbology === 'RSSExpanded' ||
+          bf.symbology === 'RSSExpandedStacked';
+        const isMerge = bf.barcodeType === 'Merge Field' && bf.mergeConfig?.sourceFieldIds?.length;
+
+        let dataNode: any;
+        let calcDataString = bf.dataContent || '';
+
+        if (isGs1Databar) {
+          const cfg = bf.gs1DatabarConfig || getDefaultGs1DatabarConfig();
+          const built = buildGs1DatabarData(cfg);
+          calcDataString = built.calcData;
+
+          const objs = built.dataObjects.map((dObj) => {
+            const obj: any = {
+              '@_Reference': '',
+              DataType: dObj.dataType
+            };
+            if (dObj.index !== undefined) {
+              obj['@_Index'] = String(dObj.index);
+            }
+            if (dObj.defaultValue !== '') {
+              obj.Default = { '__cdata': dObj.defaultValue };
+            }
+            return obj;
+          });
+          dataNode = { Object: objs };
+        } else if (isEan128) {
+          const eanConfig = bf.ean128Config || getDefaultEan128Config();
+          const built = buildEan128Data(eanConfig, allFieldsForOffsets);
+          calcDataString = built.calcData;
+
+          const objs = built.dataObjects.map((dObj, idx) => {
+            const obj: any = {
+              '@_Reference': '',
+              DataType: dObj.dataType,
+              Default: { '__cdata': dObj.defaultValue }
+            };
+            if (idx > 0) {
+              obj['@_Index'] = String(idx);
+            }
+            if (dObj.srcFieldName) {
+              obj.SrcField = { '@_SrcFieldName': dObj.srcFieldName };
+            }
+            return obj;
+          });
+          dataNode = { Object: objs };
+        } else if (isMerge) {
+          const objs = bf.mergeConfig!.sourceFieldIds.map((srcId, idx) => {
+            const srcField = allFieldsForOffsets.find((fld) => fld.id === srcId || fld.name === srcId);
+            const srcName = srcField ? srcField.name : srcId;
+            const srcContent = (srcField && 'content' in srcField ? (srcField as any).content : '') || srcName;
+            const obj: any = {
+              '@_Reference': '',
+              DataType: 5,
+              Default: { '__cdata': srcContent },
+              SrcField: { '@_SrcFieldName': srcName }
+            };
+            if (idx > 0) {
+              obj['@_Index'] = String(idx);
+            }
+            return obj;
+          });
+          dataNode = { Object: objs };
+        } else if (bf.barcodeType === 'User Entered Text') {
+          const defaultTxt = bf.dataContent || '';
+          dataNode = {
+            Object: {
+              '@_Static': '0',
+              '@_Reference': '',
+              DataType: 0,
+              MaxNoOfChars: defaultTxt.length || 20,
+              Default: { '__cdata': defaultTxt },
+              VarText: {
+                UserEnterData: { '__cdata': defaultTxt }
+              }
+            }
+          };
+        } else {
+          dataNode = {
             Object: {
               '@_Reference': '',
               DataType: 0,
-              Default: { '__cdata': bf.dataContent }
+              Default: { '__cdata': bf.dataContent || '' }
+            }
+          };
+        }
+
+        let magVal = Math.round(
+          bf.magPercent ? bf.magPercent * 10 : (bf.mag ? bf.mag * 83.3 : 250)
+        );
+        let bcHVal = Math.round(
+          bf.barHeightMm !== undefined
+            ? bf.barHeightMm * 100
+            : (bf.barHeightDots ? bf.barHeightDots * 8.47 : 617)
+        );
+
+        if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const modMm = cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33;
+          const modSizeVal = Math.round(modMm * 100);
+          const rowHeightVal = cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5;
+          magVal = Math.round(modSizeVal * 20);
+          bcHVal = Math.round(rowHeightVal * 500);
+        } else if (isGs1Databar) {
+          const cfg = bf.gs1DatabarConfig;
+          const mag = cfg?.magPercent ?? bf.magPercent ?? 75.7;
+          const barH = cfg?.barHeightMm ?? bf.barHeightMm ?? 8.50;
+          magVal = Math.round(mag * 10);
+          bcHVal = Math.round(barH * 100);
+        }
+
+        const barcodeNode: any = {
+          Mag: magVal,
+          BcH: bcHVal,
+          HR: {
+            ...(!isPdf417 && bf.humanReadable !== false ? { HRDisplayed: 1 } : {}),
+            HRFont: {
+              Family: 'DontCare',
+              Pitch: 20
             }
           },
-          Barcode: {
-            Symbology: bf.symbology || 'Code128',
-            Mag: bf.mag || 2,
-            BcH: bf.barHeightDots || 50,
-            HR: bf.humanReadable ? 1 : 0,
-            HRPos: bf.humanReadablePos === 'ABOVE' ? 'Above' : 'Below'
+          ...(!isPdf417 ? { CheckDigit: 1 } : {})
+        };
+
+        if (isPdf417 || bf.quietMargins === false) {
+          barcodeNode.QuietMargin = 0;
+        }
+
+        if (isEan128) {
+          const eanNode: any = {
+            IntelligentEan128: 1,
+            LegacyC128Enc: 0
+          };
+          if (bf.bearerBars) {
+            eanNode.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            eanNode.BearerBox = 1;
           }
+          if (bf.hGauges) {
+            eanNode.HGauge = 1;
+          }
+          barcodeNode.EAN128 = eanNode;
+        } else if (isItf) {
+          const itfNode: any = {};
+          if (bf.bearerBars !== false) {
+            itfNode.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            itfNode.BearerBox = 1;
+          }
+          if (bf.hGauges) {
+            itfNode.HGauge = 1;
+          }
+          if (bf.thickThinRatio && bf.thickThinRatio !== 2.5) {
+            itfNode.Ratio = bf.thickThinRatio;
+          }
+          barcodeNode.ITF = itfNode;
+        } else if (isCode128) {
+          const c128Node: any = {};
+          if (bf.bearerBars) {
+            c128Node.BearerBars = 1;
+          } else if (bf.bearerBox) {
+            c128Node.BearerBox = 1;
+          }
+          if (bf.hGauges) {
+            c128Node.HGauge = 1;
+          }
+          barcodeNode.Code128 = c128Node;
+        } else if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const modMm = cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33;
+          const modSizeVal = Math.round(modMm * 100);
+          const rowHeightVal = cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5;
+          const colsVal = cfg?.columns ?? bf.columns ?? 4;
+          const rowsVal = cfg?.rows ?? bf.rows ?? 20;
+          const rawEc = cfg?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 0;
+          const ecVal = rawEc === 'Auto' ? 0 : Number(rawEc);
+          const isTruncated = (cfg?.pdf417Type ?? bf.pdf417Type) === 'Truncated';
+
+          const pdfNode: any = {
+            ModuleSize: modSizeVal,
+            RowHeight: rowHeightVal,
+            Columns: colsVal,
+            Rows: rowsVal,
+            ErrorCorrection: ecVal,
+            ...(isTruncated ? { Type: 'Truncated' } : {})
+          };
+          barcodeNode.PDF417 = pdfNode;
+        } else if (isGs1Databar) {
+          const cfg = bf.gs1DatabarConfig;
+          const isStacked = (cfg?.symbolType ?? bf.gs1DatabarType) === 'GS1 DataBar Expanded Stacked';
+          if (isStacked) {
+            barcodeNode.RSSExpandedStacked = {
+              Columns: cfg?.maxSegments ?? bf.maxSegments ?? 10
+            };
+          } else {
+            barcodeNode.RSSExpanded = {};
+          }
+        } else if (bf.symbology) {
+          barcodeNode[bf.symbology] = {};
+        }
+
+        let outWidthHMM = wHMM;
+        let outHeightHMM = hHMM;
+        if (isItf) {
+          const bounds = calculateItfBounds(
+            calcDataString,
+            bf.magPercent ?? 25.0,
+            bf.barHeightMm ?? 10.0,
+            bf.humanReadable !== false,
+            bf.bearerBars !== undefined ? bf.bearerBars : true,
+            !!bf.bearerBox,
+            !!bf.hGauges,
+            bf.quietMargins !== false,
+            bf.thickThinRatio ?? 2.5
+          );
+          outWidthHMM = Math.round(bounds.symbolWidthMm * 100);
+        } else if (isPdf417) {
+          const cfg = bf.pdf417Config;
+          const bounds = calculatePdf417Bounds(
+            calcDataString,
+            cfg?.columns ?? bf.columns ?? 4,
+            cfg?.rows ?? bf.rows ?? 20,
+            cfg?.rowHeightMm ?? bf.rowHeightMm ?? 5,
+            cfg?.moduleSizeMm ?? bf.moduleSizeMm ?? 0.33,
+            cfg?.pdf417Type ?? bf.pdf417Type ?? 'Normal',
+            cfg?.errorCorrectionLevel ?? bf.errorCorrectionLevel ?? 'Auto'
+          );
+          outWidthHMM = Math.round(bounds.widthMm * 100);
+        } else if (isGs1Databar) {
+          const cfg = bf.gs1DatabarConfig || getDefaultGs1DatabarConfig();
+          const bounds = calculateGs1DatabarBounds(cfg);
+          outWidthHMM = Math.round(bounds.widthMm * 100);
+          outHeightHMM = Math.round(bounds.heightMm * 100);
+        }
+
+        return {
+          '@_Name': fieldName,
+          FldType: 'Barcode',
+          ...(isCode128 || isEan128 || isItf || isPdf417 || isGs1Databar ? { CLSID: '{43C2458C-D5B0-11D4-800A-005004D10645}' } : {}),
+          ...(bf.nonPrinted ? { Displayed: 0 } : {}),
+          X: xHMM,
+          Y: yHMM,
+          W: outWidthHMM,
+          H: outHeightHMM,
+          Ln: 1,
+          ...(bf.rotation ? { Orientation: bf.rotation } : {}),
+          CalcData: { '__cdata': calcDataString },
+          Data: dataNode,
+          Barcode: barcodeNode
         };
       }
 
@@ -688,6 +946,7 @@ export class CiffSerializer {
         W: wHMM,
         H: hHMM,
         Ln: 1,
+        ...(gf.rotation ? { Orientation: gf.rotation } : {}),
         Graphic: {
           Primitive: {
             Shape: gf.shape || 'OUTLINE_BOX',
@@ -787,7 +1046,7 @@ export class CiffSerializer {
       }
       const widthHMM = maxFieldRightHMM > 0 ? maxFieldRightHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadWidthMm);
       const heightHMM = maxFieldBottomHMM > 0 ? maxFieldBottomHMM : CiffConverter.mmToHundredths(doc.targetPrinter.printheadHeightMm);
-      const maxWidthHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm);
+      const maxWidthHMM = Math.max(widthHMM, CiffConverter.mmToHundredths(doc.targetPrinter.maxImageWidthMm || doc.targetPrinter.printheadWidthMm));
       const maxHeightHMM = CiffConverter.mmToHundredths(doc.targetPrinter.maxImageHeightMm || doc.targetPrinter.printheadHeightMm);
 
       const formatName = doc.targetPrinter.formatName || 'Default';
@@ -1030,8 +1289,8 @@ export class CiffSerializer {
 
       const xMm = CiffConverter.hundredthsToMm(rawX);
       const yMm = CiffConverter.hundredthsToMm(rawY);
-      const widthMm = Math.max(CiffConverter.hundredthsToMm(rawW), 1);
-      const heightMm = Math.max(CiffConverter.hundredthsToMm(rawH), 1);
+      let widthMm = Math.max(CiffConverter.hundredthsToMm(rawW), 1);
+      let heightMm = Math.max(CiffConverter.hundredthsToMm(rawH), 1);
 
       const orientVal = f.Orientation !== undefined ? f.Orientation : (f.CurrentOrientation !== undefined ? f.CurrentOrientation : 0);
       const rotation = CiffConverter.orientationToRotation(orientVal);
@@ -1045,7 +1304,231 @@ export class CiffSerializer {
       // Xử lý Barcode
       if (fldType === 'Barcode' || f.Barcode) {
         const bc = f.Barcode || {};
-        const content = extractString(f.CalcData) || extractString(f.Data?.Object?.Default) || extractString(f.Data?.Fixed) || '';
+        const dataNode = f.Data || {};
+        let content = extractString(f.CalcData) || '';
+
+        // Xác định symbology
+        let symbology: BarcodeSymbology = 'Code128';
+        if (bc.RSSExpandedStacked !== undefined) {
+          symbology = 'GS1_DATABAR_EXPANDED';
+        } else if (bc.RSSExpanded !== undefined) {
+          symbology = 'GS1_DATABAR_EXPANDED';
+        } else if (bc.EAN128 !== undefined) {
+          symbology = 'EAN128';
+        } else if (bc.ITF !== undefined) {
+          symbology = 'ITF';
+        } else if (bc.Code128 !== undefined) {
+          symbology = 'Code128';
+        } else if (bc.PDF417 !== undefined) {
+          symbology = 'PDF417';
+        } else if (bc.EAN13 !== undefined) {
+          symbology = 'EAN13';
+        } else if (bc.EAN8 !== undefined) {
+          symbology = 'EAN8';
+        } else if (bc.UPCA !== undefined) {
+          symbology = 'UPCA';
+        } else if (bc.UPCE !== undefined) {
+          symbology = 'UPCE';
+        } else if (bc.Code39 !== undefined) {
+          symbology = 'Code39';
+        } else if (bc.DataMatrix !== undefined) {
+          symbology = 'DataMatrix';
+        } else if (bc.QR !== undefined) {
+          symbology = 'QR';
+        } else if (bc.Symbology) {
+          symbology = bc.Symbology;
+        } else if (f.CLSID === '{43C2458C-D5B0-11D4-800A-005004D10645}') {
+          symbology = 'Code128';
+        }
+
+        // Tỷ lệ phóng đại (Mag)
+        const rawMag = Number(bc.Mag || 250);
+        let magPercent = 25.0;
+        let mag = 2;
+        if (rawMag > 20) {
+          magPercent = rawMag / 10;
+          mag = Math.max(1, Math.round(magPercent / 12.5));
+        } else {
+          mag = rawMag;
+          magPercent = mag * 12.5;
+        }
+
+        // Chiều cao vạch (BcH)
+        const rawBcH = Number(bc.BcH || 617);
+        let barHeightMm = 10.0;
+        let barHeightDots = 118;
+        if (rawBcH > 80) {
+          barHeightMm = rawBcH / 100;
+          barHeightDots = Math.round(CiffConverter.mmToDots(barHeightMm, dpi));
+        } else {
+          barHeightDots = rawBcH;
+          barHeightMm = CiffConverter.dotsToMm(barHeightDots, dpi);
+        }
+
+        // Human readable
+        const hrObj = bc.HR;
+        const humanReadable =
+          hrObj?.HRDisplayed === '1' ||
+          hrObj?.HRDisplayed === 1 ||
+          hrObj === '1' ||
+          hrObj === 1;
+
+        // Quiet Margin (nếu QuietMargin = 0 thì là false, ngược lại mặc định true)
+        const quietMargins = bc.QuietMargin !== '0' && bc.QuietMargin !== 0;
+
+        // Các thuộc tính viền Code128 / EAN128 / ITF
+        const c128 = bc.Code128 || {};
+        const eanNode = bc.EAN128 || {};
+        const itfNode = bc.ITF || {};
+        const bearerBars =
+          c128.BearerBars === '1' || c128.BearerBars === 1 ||
+          eanNode.BearerBars === '1' || eanNode.BearerBars === 1 ||
+          itfNode.BearerBars === '1' || itfNode.BearerBars === 1;
+        const bearerBox =
+          c128.BearerBox === '1' || c128.BearerBox === 1 ||
+          eanNode.BearerBox === '1' || eanNode.BearerBox === 1 ||
+          itfNode.BearerBox === '1' || itfNode.BearerBox === 1;
+        const hGauges =
+          c128.HGauge === '1' || c128.HGauge === 1 ||
+          eanNode.HGauge === '1' || eanNode.HGauge === 1 ||
+          itfNode.HGauge === '1' || itfNode.HGauge === 1;
+        const thickThinRatio = itfNode.Ratio !== undefined ? Number(itfNode.Ratio) : 2.5;
+
+        // Kiểm tra Merge Field (Data.Object là mảng hoặc có DataType = 5 / SrcField)
+        let barcodeType: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database' = 'Fixed Text';
+        let mergeConfig: MergeFieldConfig | undefined;
+        let ean128Config: Ean128Config | undefined;
+
+        const rawObjs = dataNode.Object;
+        if (symbology === 'EAN128') {
+          ean128Config = parseEan128ConfigFromObjects(rawObjs);
+          if (!ean128Config.items || ean128Config.items.length === 0) {
+            ean128Config = getDefaultEan128Config();
+          }
+          const built = buildEan128Data(ean128Config);
+          content = built.humanReadableText;
+        } else if (rawObjs) {
+          const objArr = Array.isArray(rawObjs) ? rawObjs : [rawObjs];
+          const isMerge = objArr.some((o: any) => o.DataType === 5 || o.DataType === '5' || o.SrcField);
+          const isUserEnter = objArr.some((o: any) => o.VarText?.UserEnterData !== undefined);
+          if (isMerge) {
+            barcodeType = 'Merge Field';
+            const sourceFieldIds: string[] = [];
+            objArr.forEach((o: any) => {
+              const srcName = o.SrcField?.['@_SrcFieldName'] || o.SrcField?.SrcFieldName || o['@_SrcFieldName'];
+              if (srcName) sourceFieldIds.push(srcName);
+            });
+            mergeConfig = { sourceFieldIds };
+          } else if (isUserEnter) {
+            barcodeType = 'User Entered Text';
+          }
+          if (!content) {
+            content = objArr.map((o: any) => extractString(o.Default) || '').join('');
+          }
+        }
+        if (!content) {
+          content = extractString(f.Data?.Fixed) || (symbology === 'EAN128' ? '(01)05012345123455' : 'Code128');
+        }
+
+        if (symbology === 'ITF') {
+          const itfBounds = calculateItfBounds(
+            content,
+            magPercent,
+            barHeightMm,
+            humanReadable,
+            bearerBars,
+            bearerBox,
+            hGauges,
+            quietMargins,
+            thickThinRatio
+          );
+          widthMm = itfBounds.widthMm;
+          heightMm = itfBounds.heightMm;
+        }
+
+        const pdf417Node = bc.PDF417;
+        let pdf417Config: Pdf417Config | undefined;
+        let pdfColumns: number | undefined;
+        let pdfRows: number | undefined;
+        let pdfRowHeightMm: number | undefined;
+        let pdfModuleSizeMm: number | undefined;
+        let pdfErrorCorrectionLevel: Pdf417ErrorCorrectionLevel | undefined;
+        let pdf417Type: Pdf417Type | undefined;
+
+        if (pdf417Node || symbology === 'PDF417') {
+          const rawModSize = pdf417Node?.ModuleSize !== undefined ? Number(pdf417Node.ModuleSize) : 33;
+          pdfModuleSizeMm = rawModSize > 0 ? (rawModSize <= 2 ? rawModSize : rawModSize / 100) : 0.33;
+          pdfRowHeightMm = pdf417Node?.RowHeight !== undefined ? Number(pdf417Node.RowHeight) : 3;
+          pdfColumns = pdf417Node?.Columns !== undefined ? Number(pdf417Node.Columns) : 4;
+          pdfRows = pdf417Node?.Rows !== undefined ? Number(pdf417Node.Rows) : 20;
+          const rawEc = pdf417Node?.ErrorCorrection;
+          pdfErrorCorrectionLevel = rawEc !== undefined ? (rawEc === 'Auto' ? 'Auto' : (Number(rawEc) as any)) : 0;
+          const isTrunc =
+            pdf417Node?.Truncated === '1' ||
+            pdf417Node?.Truncated === 1 ||
+            pdf417Node?.Truncated === true ||
+            pdf417Node?.Type === 'Truncated';
+          pdf417Type = isTrunc ? 'Truncated' : 'Normal';
+
+          const isFixed = !barcodeType || barcodeType === 'Fixed Text';
+          const pdfBounds = calculatePdf417Bounds(
+            content,
+            pdfColumns,
+            isFixed ? 90 : pdfRows,
+            pdfRowHeightMm,
+            pdfModuleSizeMm,
+            pdf417Type,
+            pdfErrorCorrectionLevel
+          );
+          widthMm = pdfBounds.widthMm;
+          heightMm = pdfBounds.heightMm;
+          if (isFixed) {
+            pdfRows = pdfBounds.actualRows;
+          }
+
+          pdf417Config = {
+            dataContent: content,
+            barcodeType: barcodeType as any,
+            pdf417Type,
+            columns: pdfColumns,
+            rows: pdfRows,
+            rowHeightMm: pdfRowHeightMm,
+            moduleSizeMm: pdfModuleSizeMm,
+            errorCorrectionLevel: pdfErrorCorrectionLevel ?? 'Auto',
+            mergeConfig
+          };
+        }
+
+        let gs1DatabarConfig: Gs1DatabarConfig | undefined;
+        let gs1DatabarType: Gs1DatabarSymbolType | undefined;
+        let maxSegments: number | undefined;
+        let compositeRequired: boolean | undefined;
+        let compositeBarcodeData: string | undefined;
+
+        if (
+          symbology === 'GS1_DATABAR_EXPANDED' ||
+          symbology === 'RSSExpanded' ||
+          symbology === 'RSSExpandedStacked' ||
+          bc.RSSExpandedStacked !== undefined ||
+          bc.RSSExpanded !== undefined
+        ) {
+          symbology = 'GS1_DATABAR_EXPANDED';
+          gs1DatabarConfig = parseGs1DatabarConfigFromObjects(rawObjs, content, bc);
+          gs1DatabarType = gs1DatabarConfig.symbolType;
+          maxSegments = gs1DatabarConfig.maxSegments;
+          compositeRequired = gs1DatabarConfig.compositeRequired;
+          compositeBarcodeData = gs1DatabarConfig.compositeRequired
+            ? formatGs1DatabarDisplay(gs1DatabarConfig.compositeItems || [])
+            : undefined;
+
+          // content hiển thị là humanReadableText của linear
+          content = formatGs1DatabarDisplay(gs1DatabarConfig.items);
+
+          const gs1Bounds = calculateGs1DatabarBounds(gs1DatabarConfig);
+          widthMm = gs1Bounds.widthMm;
+          heightMm = gs1Bounds.heightMm;
+        }
+
         return {
           id,
           name,
@@ -1056,11 +1539,33 @@ export class CiffSerializer {
           heightMm,
           rotation,
           nonPrinted: isNonPrinted,
-          symbology: bc.Symbology || 'Code128',
-          mag: Number(bc.Mag || 2),
-          barHeightDots: Number(bc.BcH || 50),
-          humanReadable: bc.HR === '1' || bc.HR === 1,
-          humanReadablePos: bc.HRPos === 'Above' ? 'ABOVE' : 'BELOW',
+          symbology,
+          mag,
+          magPercent,
+          barHeightMm,
+          barHeightDots,
+          humanReadable,
+          humanReadablePos: 'BELOW',
+          bearerBars,
+          bearerBox,
+          hGauges,
+          quietMargins,
+          thickThinRatio,
+          barcodeType,
+          mergeConfig,
+          ean128Config,
+          pdf417Config,
+          columns: pdfColumns,
+          rows: pdfRows,
+          rowHeightMm: pdfRowHeightMm,
+          moduleSizeMm: pdfModuleSizeMm,
+          errorCorrectionLevel: pdfErrorCorrectionLevel,
+          pdf417Type,
+          gs1DatabarConfig,
+          gs1DatabarType,
+          maxSegments,
+          compositeRequired,
+          compositeBarcodeData,
           dataContent: content
         } as BarcodeField;
       }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -25,6 +26,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [ipAddress, setIpAddress] = useState<string>('192.168.1.100');
   const [port, setPort] = useState<number>(3001);
 
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "OptionsModal");
+
   if (!isOpen) return null;
 
   const handleApply = () => {
@@ -38,7 +42,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[1px] select-none text-[14px]">
-      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-sm w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
+      <div className="bg-[#f0f0f0] border-2 border-white shadow-2xl rounded-lg w-[490px] max-w-[95vw] overflow-hidden flex flex-col font-sans">
         {/* Title Bar */}
         <div className="bg-gradient-to-r from-slate-100 to-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between">
           <span className="font-semibold text-slate-800 text-[13px]">CLARiSOFT Options</span>

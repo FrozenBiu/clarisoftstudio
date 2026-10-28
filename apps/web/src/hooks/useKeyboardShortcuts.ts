@@ -24,6 +24,14 @@ export function useKeyboardShortcuts() {
         return;
       }
 
+      // Khi đang mở bất kỳ hộp thoại nào (đặc biệt là FieldPropertiesModal),
+      // tuyệt đối không cho phép phím tắt tác động đến các phần tử trên canvas
+      const { modals } = useStudioStore.getState();
+      const isAnyModalOpen = Object.values(modals).some(Boolean);
+      if (isAnyModalOpen) {
+        return;
+      }
+
       if (e.key === 'Delete' || e.key === 'Backspace') {
         deleteSelectedField();
       } else if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey) && e.shiftKey) {

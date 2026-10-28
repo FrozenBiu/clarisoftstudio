@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CiffField, TextField } from '@claritysoft/ciff-engine';
 import { toast } from 'sonner';
+import { useModalEscHandler } from '../../hooks/useModalEscHandler';
 
 interface FieldMergerModalProps {
   isOpen: boolean;
@@ -24,6 +25,9 @@ export const FieldMergerModal: React.FC<FieldMergerModalProps> = ({
   const [selectedHighlightIdx, setSelectedHighlightIdx] = useState<number | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+
+  // Xử lý phím Esc: blur ô input/dropdown trước, sau đó mới đóng modal
+  useModalEscHandler(isOpen, onClose, "FieldMergerModal");
 
   useEffect(() => {
     if (isOpen) {
@@ -154,7 +158,7 @@ export const FieldMergerModal: React.FC<FieldMergerModalProps> = ({
             ? { left: `${position.x}px`, top: `${position.y}px` }
             : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
         }
-        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.4)] rounded-sm w-[540px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
+        className="fixed pointer-events-auto bg-[#f0f0f0] border-2 border-white shadow-[0_12px_40px_rgba(0,0,0,0.4)] rounded-lg w-[540px] max-w-[95vw] overflow-hidden flex flex-col font-sans"
       >
         {/* Title Bar */}
         <div

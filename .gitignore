@@ -4,3 +4,4 @@ dist_usb_sample
 *.log
 .DS_Store
 Thumbs.db
+scratch/

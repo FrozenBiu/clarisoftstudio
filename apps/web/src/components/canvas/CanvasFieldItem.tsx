@@ -9,7 +9,11 @@ import {
 } from "@claritysoft/ciff-engine";
 import { FieldItemProps } from "../../types/canvas";
 import { isTimeField, formatTime } from "../../lib/timeFormatter";
-import { isDateField, formatDate, getOffsetDaysForDateConfig } from "../../lib/dateFormatter";
+import {
+  isDateField,
+  formatDate,
+  getOffsetDaysForDateConfig,
+} from "../../lib/dateFormatter";
 
 export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   field,
@@ -34,7 +38,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   useEffect(() => {
     if (!isTime) return;
     const interval = setInterval(() => {
-      setTick(t => t + 1);
+      setTick((t) => t + 1);
     }, 1000);
     return () => clearInterval(interval);
   }, [isTime]);
@@ -58,7 +62,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
   const textColorClass = isOutOfBounds
     ? "text-[#dc2626]"
     : isNonPrinted
-      ? "text-[#60a5fa]"
+      ? "text-[#868F8A]"
       : effectiveInverse
         ? "text-white"
         : "text-slate-900";
@@ -152,7 +156,7 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
 
       {field.type === "BARCODE" ? (
         <div
-          className={`w-full h-full flex flex-col items-center justify-center p-0.5 ${
+          className={`w-full h-full flex flex-col items-center justify-center ${
             isOutOfBounds ? "border border-red-500" : ""
           }`}
         >
@@ -160,16 +164,26 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
             <img
               src={barcodeImage}
               alt={field.name}
-              className={`w-full h-full object-contain pointer-events-none ${
-                isOutOfBounds ? "sepia hue-rotate-[-50deg] saturate-[300%]" : ""
-              }`}
+              className="w-full h-full object-fill pointer-events-none"
+              style={{
+                imageRendering: "pixelated",
+                filter: isOutOfBounds
+                  ? "sepia(1) hue-rotate(-50deg) saturate(300%)"
+                  : isNonPrinted
+                    ? "invert(55%)"
+                    : effectiveInverse
+                      ? "invert(100%)"
+                      : undefined,
+              }}
             />
           ) : (
             <div
               className={`w-full h-full ${
                 isOutOfBounds
                   ? "bg-red-50 text-red-600"
-                  : "bg-slate-100 text-slate-800"
+                  : isNonPrinted
+                    ? "bg-slate-100 text-[#868F8A]"
+                    : "bg-slate-100 text-slate-800"
               } flex items-center justify-center text-[12px] font-mono`}
             >
               {(field as BarcodeField).dataContent}
@@ -180,14 +194,30 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
         <div className="w-full h-full">
           {(field as GraphicField).shape === "LINE" ? (
             <div
-              className={`w-full ${isOutOfBounds ? "bg-red-600" : "bg-slate-900"}`}
+              className={`w-full ${
+                isOutOfBounds
+                  ? "bg-red-600"
+                  : isNonPrinted
+                    ? "bg-[#868F8A]"
+                    : effectiveInverse
+                      ? "bg-white"
+                      : "bg-slate-900"
+              }`}
               style={{
                 height: `${(field as GraphicField).lineWidthDots || 2}px`,
               }}
             />
           ) : (
             <div
-              className={`w-full h-full ${isOutOfBounds ? "border-red-600" : "border-slate-900"}`}
+              className={`w-full h-full ${
+                isOutOfBounds
+                  ? "border-red-600"
+                  : isNonPrinted
+                    ? "border-[#868F8A]"
+                    : effectiveInverse
+                      ? "border-white"
+                      : "border-slate-900"
+              }`}
               style={{
                 borderWidth: `${(field as GraphicField).lineWidthDots || 2}px`,
               }}
@@ -203,21 +233,32 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
                   tf.timeConfig.format || "HH:mm",
                   tf.timeConfig.separator || "Colon(:)",
                   tf.timeConfig.customFormat,
-                  tf.timeConfig.isAdvanced ? tf.timeConfig.selectedTokens : undefined
+                  tf.timeConfig.isAdvanced
+                    ? tf.timeConfig.selectedTokens
+                    : undefined,
                 )
               : isDate && tf.dateConfig
-                ? (tf.dateConfig.dateType === 'User Entered Date' && tf.content
-                    ? tf.content
-                    : formatDate(
-                        new Date(),
-                        tf.dateConfig.format || "dd MM yyyy",
-                        tf.dateConfig.separator || "Space( )",
-                        tf.dateConfig.customFormat,
-                        getOffsetDaysForDateConfig(tf.dateConfig, customCalculations),
-                        tf.dateConfig.isAdvanced ? tf.dateConfig.selectedTokens : undefined
-                      ))
+                ? tf.dateConfig.dateType === "User Entered Date" && tf.content
+                  ? tf.content
+                  : formatDate(
+                      new Date(),
+                      tf.dateConfig.format || "dd MM yyyy",
+                      tf.dateConfig.separator || "Space( )",
+                      tf.dateConfig.customFormat,
+                      getOffsetDaysForDateConfig(
+                        tf.dateConfig,
+                        customCalculations,
+                      ),
+                      tf.dateConfig.isAdvanced
+                        ? tf.dateConfig.selectedTokens
+                        : undefined,
+                    )
                 : isPrice && tf.priceConfig
-                  ? (tf.content || formatPriceValue(tf.priceConfig.defaultText || "0", tf.priceConfig))
+                  ? tf.content ||
+                    formatPriceValue(
+                      tf.priceConfig.defaultText || "0",
+                      tf.priceConfig,
+                    )
                   : tf.content;
 
           return (
@@ -246,7 +287,9 @@ export const CanvasFieldItem: React.FC<FieldItemProps> = ({
                   ? "#dc2626"
                   : isNonPrinted
                     ? "#868F8A"
-                    : undefined,
+                    : effectiveInverse
+                      ? "#ffffff"
+                      : undefined,
               }}
               className="w-full h-full overflow-visible whitespace-pre select-none"
             >

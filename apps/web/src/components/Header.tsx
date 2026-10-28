@@ -37,6 +37,7 @@ interface HeaderProps {
   onOpenChangeCoderModal?: () => void;
   onOpenSubImagePreview?: () => void;
   onOpenFilePropertiesModal?: () => void;
+  isPropertiesOpen?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -68,7 +69,8 @@ export const Header: React.FC<HeaderProps> = ({
   canUndo = false,
   canRedo = false,
   onOpenChangeCoderModal,
-  onOpenSubImagePreview
+  onOpenSubImagePreview,
+  isPropertiesOpen = false
 }) => {
   const { saveCiff, openCiff, exportUsb } = useCiffFileIO();
 
@@ -175,6 +177,7 @@ export const Header: React.FC<HeaderProps> = ({
         canUndo={canUndo}
         canRedo={canRedo}
         onOpenSubImagePreview={onOpenSubImagePreview}
+        isPropertiesOpen={isPropertiesOpen}
       />
 
       {/* 2 & 3. Toolbars */}
@@ -204,6 +207,7 @@ export const Header: React.FC<HeaderProps> = ({
             onRedo={onRedo}
             canUndo={canUndo}
             canRedo={canRedo}
+            isPropertiesOpen={isPropertiesOpen}
           />
 
           <FormatToolbar

@@ -18,7 +18,10 @@ export type BarcodeSymbology =
   | 'DataMatrix'
   | 'QR'
   | 'PDF417'
-  | 'RSS14';
+  | 'RSS14'
+  | 'GS1_DATABAR_EXPANDED'
+  | 'RSSExpanded'
+  | 'RSSExpandedStacked';
 
 export type VariableSource = 'CLOCK' | 'EXPIRY' | 'COUNTER' | 'USER_INPUT' | 'PRICE';
 
@@ -233,6 +236,33 @@ export interface BarcodeField extends BaseField {
   humanReadable: boolean;
   humanReadablePos: 'BELOW' | 'ABOVE' | 'NONE';
   dataContent: string;
+  // Các tuỳ chọn mở rộng cho Secondary Barcode (Code128, etc.) theo chuẩn CLARiSOFT:
+  barcodeType?: 'Fixed Text' | 'User Entered Text' | 'Merge Field' | 'CLARiSOFT Database';
+  magPercent?: number; // % độ phóng đại (ví dụ: 25.0)
+  barHeightMm?: number; // Chiều cao vạch theo mm (ví dụ: 10.00)
+  bearerBars?: boolean; // Khung thanh ngang trên và dưới
+  bearerBox?: boolean; // Khung hộp chữ nhật bao quanh toàn bộ
+  hGauges?: boolean; // Vạch chữ H ở lề
+  quietMargins?: boolean; // Vùng trống hai bên (mặc định: true)
+  autoCheckDigit?: boolean; // Tự tính check digit (mặc định: true)
+  userEnteredConfig?: UserEnteredConfig; // Dữ liệu khi barcodeType === 'User Entered Text'
+  mergeConfig?: MergeFieldConfig; // Dữ liệu ghép trường khi barcodeType === 'Merge Field'
+  ean128Config?: import('./ean128-helper').Ean128Config; // Cấu hình EAN128 GS1 Application Identifiers
+  thickThinRatio?: number; // Tỷ lệ nét dày/mỏng cho ITF (ví dụ: 2.5)
+  humanReadableStyle?: 'No Formatting' | 'European (ITF14)' | 'US (ITF14)'; // Định dạng số người đọc cho ITF
+  itfConfig?: import('./itf-helper').ItfConfig; // Cấu hình ITF
+  pdf417Config?: import('./pdf417-helper').Pdf417Config; // Cấu hình PDF417
+  columns?: number; // Số cột PDF417
+  rows?: number; // Số hàng tối đa PDF417
+  rowHeightMm?: number; // Chiều cao hàng PDF417 (mm)
+  moduleSizeMm?: number; // Kích thước module PDF417 (mm)
+  errorCorrectionLevel?: import('./pdf417-helper').Pdf417ErrorCorrectionLevel; // Mức sửa lỗi PDF417
+  pdf417Type?: import('./pdf417-helper').Pdf417Type; // Normal hoặc Truncated
+  gs1DatabarConfig?: import('./gs1-databar-helper').Gs1DatabarConfig; // Cấu hình GS1 DataBar Expanded
+  gs1DatabarType?: import('./gs1-databar-helper').Gs1DatabarSymbolType;
+  maxSegments?: number; // Maximum Segments (2..22)
+  compositeRequired?: boolean;
+  compositeBarcodeData?: string;
 }
 
 export interface GraphicField extends BaseField {
