@@ -163,6 +163,84 @@ function parseClariSoftTimeMask(mask) {
  * Hỗ trợ 100% cấu trúc file gốc sinh bởi phần mềm CLARiSOFT (Version 23/24 / UTF-16)
  * cũng như các bản tin xuất từ studio.
  */
+/**
+ * Phân tích và trích xuất cấu hình DateOffset từ tên/nhãn hoặc danh sách template
+ */
+export function resolveDateCalculation(nameOrLabel, existingTemplates) {
+    if (existingTemplates && existingTemplates.length > 0) {
+        const found = existingTemplates.find((t) => t.name === nameOrLabel || t.label === nameOrLabel || t.id === nameOrLabel);
+        if (found) {
+            return { offsetValue: found.offsetValue || 0, offsetUnit: found.offsetUnit || 'Days' };
+        }
+    }
+    const s = (nameOrLabel || '').trim().toLowerCase();
+    // Presets phổ biến theo ngày / tháng / năm
+    if (s.includes('180') || s.includes('6 th') || s.includes('6 m')) {
+        return { offsetValue: 180, offsetUnit: 'Days' };
+    }
+    if (s.includes('365') || s.includes('1 nam') || s.includes('1 năm') || s.includes('1 year') || s.includes('1 y')) {
+        return { offsetValue: 1, offsetUnit: 'Years' };
+    }
+    if (s.includes('2 nam') || s.includes('2 năm') || s.includes('2 year') || s.includes('2 y')) {
+        return { offsetValue: 2, offsetUnit: 'Years' };
+    }
+    if (s.includes('90') || s.includes('3 th') || s.includes('3 m')) {
+        return { offsetValue: 90, offsetUnit: 'Days' };
+    }
+    if (s.includes('60') || s.includes('2 th') || s.includes('2 m')) {
+        return { offsetValue: 60, offsetUnit: 'Days' };
+    }
+    if (s.includes('30') || s.includes('1 th') || s.includes('1 m')) {
+        return { offsetValue: 30, offsetUnit: 'Days' };
+    }
+    // Regex tổng quát: ví dụ "45 Days", "10 Weeks", "3 Months", "2 Years", "10 ngay", "5 nam"
+    const match = s.match(/(\d+)\s*([a-zA-Z\u00C0-\u1EF9]+)?/);
+    if (match) {
+        const val = parseInt(match[1], 10);
+        const unitPart = (match[2] || '').toLowerCase();
+        if (unitPart.startsWith('y') || unitPart.includes('nam') || unitPart.includes('năm')) {
+            return { offsetValue: val, offsetUnit: 'Years' };
+        }
+        if (unitPart.startsWith('m') || unitPart.includes('thang') || unitPart.includes('tháng')) {
+            return { offsetValue: val, offsetUnit: 'Months' };
+        }
+        if (unitPart.startsWith('w') || unitPart.includes('tuan') || unitPart.includes('tuần')) {
+            return { offsetValue: val, offsetUnit: 'Weeks' };
+        }
+        return { offsetValue: val, offsetUnit: 'Days' };
+    }
+    return { offsetValue: 30, offsetUnit: 'Days' };
+}
+/**
+ * Tạo cấu trúc đối tượng DateOffset cho phần Header của file CIFF
+ */
+function buildDateOffsetNode(name, offsetValue, offsetUnit, baseDate) {
+    const offsetNode = {};
+    if (offsetUnit === 'Years')
+        offsetNode.Year = offsetValue;
+    else if (offsetUnit === 'Months')
+        offsetNode.Month = offsetValue;
+    else if (offsetUnit === 'Weeks')
+        offsetNode.Day = offsetValue * 7;
+    else
+        offsetNode.Day = offsetValue;
+    const targetDate = new Date(baseDate.getTime());
+    if (offsetUnit === 'Years')
+        targetDate.setFullYear(targetDate.getFullYear() + offsetValue);
+    else if (offsetUnit === 'Months')
+        targetDate.setMonth(targetDate.getMonth() + offsetValue);
+    else
+        targetDate.setDate(targetDate.getDate() + (offsetUnit === 'Weeks' ? offsetValue * 7 : offsetValue));
+    return {
+        '@_Name': name,
+        DefaultOffset: offsetNode,
+        CurrentOffset: {
+            Day: targetDate.getDate(),
+            Month: targetDate.getMonth() + 1,
+            Year: targetDate.getFullYear()
+        }
+    };
+}
 export class CiffSerializer {
     /**
      * Đóng gói CiffDocument thành chuỗi XML đúng chuẩn Videojet CLARiSOFT CIFF
@@ -230,68 +308,74 @@ export class CiffSerializer {
         const curY = now.getFullYear();
         // 2. Tạo danh sách DateOffset cho Header
         const headerDateOffsets = [];
+        const seenOffsetNames = new Set();
         if (doc.jobMetadata?.dateCalculations && doc.jobMetadata.dateCalculations.length > 0) {
             for (const tmpl of doc.jobMetadata.dateCalculations) {
+                if (!tmpl.name || seenOffsetNames.has(tmpl.name))
+                    continue;
+                seenOffsetNames.add(tmpl.name);
                 const offsetVal = tmpl.offsetValue || 0;
-                const offsetNode = {};
-                if (tmpl.offsetUnit === 'Years')
-                    offsetNode.Year = offsetVal;
-                else if (tmpl.offsetUnit === 'Months')
-                    offsetNode.Month = offsetVal;
-                else if (tmpl.offsetUnit === 'Weeks')
-                    offsetNode.Day = offsetVal * 7;
-                else
-                    offsetNode.Day = offsetVal;
-                const targetDate = new Date(now.getTime());
-                if (tmpl.offsetUnit === 'Years')
-                    targetDate.setFullYear(targetDate.getFullYear() + offsetVal);
-                else if (tmpl.offsetUnit === 'Months')
-                    targetDate.setMonth(targetDate.getMonth() + offsetVal);
-                else
-                    targetDate.setDate(targetDate.getDate() + (tmpl.offsetUnit === 'Weeks' ? offsetVal * 7 : offsetVal));
-                headerDateOffsets.push({
-                    '@_Name': tmpl.name,
-                    DefaultOffset: offsetNode,
-                    CurrentOffset: {
-                        Day: targetDate.getDate(),
-                        Month: targetDate.getMonth() + 1,
-                        Year: targetDate.getFullYear()
-                    }
-                });
+                const offsetUnit = tmpl.offsetUnit || 'Days';
+                headerDateOffsets.push(buildDateOffsetNode(tmpl.name, offsetVal, offsetUnit, now));
             }
         }
-        // Thu thập tất cả các trường từ SubImages (hoặc doc.fields) để trích xuất DateOffset ẩn
+        // Thu thập tất cả các trường từ SubImages (hoặc doc.fields) để trích xuất DateOffset ẩn và Calculated Date
         const allFieldsForOffsets = doc.subImages && doc.subImages.length > 0
             ? doc.subImages.flatMap((s) => s.fields)
             : doc.fields;
         allFieldsForOffsets.forEach((field, index) => {
             if (field.type === 'TEXT_FIXED' || field.type === 'TEXT_VARIABLE') {
                 const tf = field;
-                if (tf.fieldType === 'date' && tf.dateConfig?.dateType === 'User Entered Date') {
-                    const fieldName = field.name || `Field_${index + 1}`;
-                    const promptVal = tf.dateConfig.userEntered?.promptValue || 'Default Value';
-                    const node = {
-                        '@_Name': fieldName,
-                        '@_StaticDate': '1',
-                        '@_Type': 'Hidden',
-                        DefaultOffset: {
-                            Day: curD,
-                            Month: curM,
-                            Year: curY
+                if (tf.fieldType === 'date') {
+                    if (tf.dateConfig?.dateType === 'User Entered Date') {
+                        const fieldName = field.name || `Field_${index + 1}`;
+                        if (!seenOffsetNames.has(fieldName)) {
+                            seenOffsetNames.add(fieldName);
+                            const promptVal = tf.dateConfig.userEntered?.promptValue || 'Default Value';
+                            const node = {
+                                '@_Name': fieldName,
+                                '@_StaticDate': '1',
+                                '@_Type': 'Hidden',
+                                DefaultOffset: {
+                                    Day: curD,
+                                    Month: curM,
+                                    Year: curY
+                                }
+                            };
+                            if (promptVal === 'Blank') {
+                                node.ResetOnSel = 'PromptForOffset';
+                            }
+                            else if (promptVal === 'Last Value') {
+                                node.ResetOnSel = 'ContinueWithCurrentOffset';
+                            }
+                            node.CurrentOffset = {
+                                Day: curD,
+                                Month: curM,
+                                Year: curY
+                            };
+                            headerDateOffsets.push(node);
                         }
-                    };
-                    if (promptVal === 'Blank') {
-                        node.ResetOnSel = 'PromptForOffset';
                     }
-                    else if (promptVal === 'Last Value') {
-                        node.ResetOnSel = 'ContinueWithCurrentOffset';
+                    else if (tf.dateConfig?.dateType === 'Calculated Date') {
+                        const calcName = tf.dateConfig.calculationToUse || '30 Days (1 tháng)';
+                        if (!seenOffsetNames.has(calcName)) {
+                            seenOffsetNames.add(calcName);
+                            const { offsetValue, offsetUnit } = resolveDateCalculation(calcName, doc.jobMetadata?.dateCalculations);
+                            headerDateOffsets.push(buildDateOffsetNode(calcName, offsetValue, offsetUnit, now));
+                        }
                     }
-                    node.CurrentOffset = {
-                        Day: curD,
-                        Month: curM,
-                        Year: curY
-                    };
-                    headerDateOffsets.push(node);
+                }
+            }
+            else if (field.type === 'BARCODE') {
+                const bf = field;
+                if (bf.ean128Config?.items) {
+                    for (const item of bf.ean128Config.items) {
+                        if (item.dateCalculationName && !seenOffsetNames.has(item.dateCalculationName)) {
+                            seenOffsetNames.add(item.dateCalculationName);
+                            const { offsetValue, offsetUnit } = resolveDateCalculation(item.dateCalculationName, doc.jobMetadata?.dateCalculations);
+                            headerDateOffsets.push(buildDateOffsetNode(item.dateCalculationName, offsetValue, offsetUnit, now));
+                        }
+                    }
                 }
             }
         });
